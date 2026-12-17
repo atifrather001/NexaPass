@@ -4,14 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NexaPass — Secure Password Manager</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="style.css" />
+  <script src="theme.js"></script>
 </head>
 <body>
   <!-- ============ UNLOCK / LOGIN SCREEN ============ -->
   <div id="unlock-screen" class="screen">
+    <div class="unlock-corner">
+      <button class="btn btn-ghost btn-sm theme-toggle" type="button" title="Change appearance"></button>
+      <button class="btn btn-ghost btn-sm about-open" type="button" title="About NexaPass">About</button>
+    </div>
     <div class="unlock-card">
-      <div class="brand">
-        <div class="brand-mark">N</div>
+      <div class="brand brand-large">
+        <img class="brand-logo" src="assets/logo.png" alt="" />
         <div class="brand-name">NexaPass</div>
       </div>
       <p class="subtitle">Unlock your password vault</p>
@@ -44,7 +50,7 @@
     <header class="app-header">
       <div class="header-left">
         <div class="brand small">
-          <div class="brand-mark">N</div>
+          <img class="brand-logo" src="assets/logo.png" alt="" />
           <div class="brand-name">NexaPass</div>
         </div>
         <button id="lock-btn" class="btn btn-ghost" title="Lock vault">
@@ -69,6 +75,8 @@
         <button id="import-btn" class="btn btn-ghost" title="Import vault">
           Import
         </button>
+        <button class="btn btn-ghost theme-toggle" type="button" title="Change appearance"></button>
+        <button class="btn btn-ghost about-open" type="button" title="About NexaPass">About</button>
       </div>
     </header>
 
@@ -294,6 +302,99 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ============ ABOUT DIALOG ============ -->
+  <div id="about-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="about-name">
+    <div class="modal-backdrop" data-about-close></div>
+    <div class="about-card">
+      <button class="about-close btn-icon" type="button" title="Close" data-about-close>✕</button>
+
+      <div id="about-main">
+        <img class="about-logo" src="assets/logo.png" alt="NexaPass logo" />
+        <h2 class="about-name" id="about-name">NexaPass</h2>
+        <div class="about-version" id="about-version">Version</div>
+        <div class="about-tagline">An App by NexaSecure Cloud and AI</div>
+        <p class="about-desc">
+          A private, offline password manager for Windows and macOS. Store logins,
+          notes and website details in an AES-256-GCM encrypted vault, generate
+          strong passwords, organize entries by category and favorites, and back
+          up or restore your vault as an encrypted file. Nothing ever leaves your
+          computer.
+        </p>
+
+        <div class="about-actions">
+          <a class="btn btn-ghost about-btn" href="https://github.com/atifrather001/NexaPass" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            GitHub
+          </a>
+          <a class="btn btn-ghost about-btn" href="https://github.com/atifrather001/NexaPass/issues/new" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="7" y="7" width="10" height="13" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v9M4 13h3M17 13h3M5 8l2.5 2M19 8l-2.5 2M5 19l2.5-2M19 19l-2.5-2M9.5 7a2.5 2.5 0 0 1 5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Report issue
+          </a>
+          <button class="btn btn-ghost about-btn" type="button" id="about-licenses-btn">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 3h7l4 4v14H7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 12h5M10 15.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Licenses
+          </button>
+        </div>
+
+        <pre class="about-info" id="about-info"></pre>
+        <button class="about-copy" type="button" id="about-copy">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          Copy version info
+        </button>
+
+        <footer class="about-footer">
+          <div>© 2026 NexaSecure Cloud and AI</div>
+          <div>
+            Free and open source under the MIT License.
+            <a href="https://github.com/atifrather001/NexaPass" target="_blank" rel="noopener noreferrer">Source ↗</a>
+          </div>
+          <div>Includes Electron, Chromium, Node.js and other open-source software.</div>
+        </footer>
+      </div>
+
+      <div id="about-licenses" class="about-licenses hidden">
+        <button class="btn btn-ghost btn-sm" type="button" id="about-licenses-back">← Back</button>
+        <h3>Licenses</h3>
+        <div class="license-block">
+          <h4>NexaPass</h4>
+          <pre>MIT License
+
+Copyright (c) 2026 Atif Rather / NexaSecure Cloud and AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+        </div>
+        <div class="license-block">
+          <h4>Third-party software</h4>
+          <ul>
+            <li><strong>Electron</strong> — MIT License, © Electron contributors and GitHub Inc.</li>
+            <li><strong>Chromium</strong> — BSD 3-Clause License and others, © The Chromium Authors</li>
+            <li><strong>Node.js</strong> — MIT License, © Node.js contributors</li>
+          </ul>
+          <p class="license-note">
+            The full Chromium and Electron notices ship with the desktop app in
+            <code>LICENSES.chromium.html</code> and <code>LICENSE.electron.txt</code>.
+          </p>
+        </div>
+      </div>
     </div>
   </div>
 

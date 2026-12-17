@@ -929,6 +929,10 @@ editEntryBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (!aboutModal.classList.contains("hidden")) {
+    if (e.key === "Escape") closeAbout();
+    return;
+  }
   const modalOpen = !entryModal.classList.contains("hidden");
   if (e.key === "Escape" && modalOpen) {
     closeModal();
@@ -944,6 +948,127 @@ window.addEventListener("keydown", (e) => {
 
 exportBtn.addEventListener("click", exportVault);
 importBtn.addEventListener("click", importVault);
+
+// ---------------------------------------------------------------
+// Appearance (system / light / dark)
+// ---------------------------------------------------------------
+
+const THEME_KEY = "nexapass-theme";
+const THEME_ORDER = ["system", "light", "dark"];
+const THEME_LABELS = {
+  system: "◐ System",
+  light: "☀ Light",
+  dark: "☾ Dark",
+};
+const themeToggles = document.querySelectorAll(".theme-toggle");
+
+function getThemeMode() {
+  try {
+    const mode = localStorage.getItem(THEME_KEY);
+    return THEME_ORDER.includes(mode) ? mode : "system";
+  } catch (e) {
+    return "system";
+  }
+}
+
+function applyTheme(mode) {
+  if (mode === "light" || mode === "dark") {
+    document.documentElement.dataset.theme = mode;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  themeToggles.forEach((btn) => {
+    btn.textContent = THEME_LABELS[mode];
+    btn.title = `Appearance: ${mode} (click to change)`;
+  });
+  if (window.nexapass && window.nexapass.setTheme) {
+    window.nexapass.setTheme(mode);
+  }
+}
+
+themeToggles.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const current = getThemeMode();
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length];
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch (e) {}
+    applyTheme(next);
+    showToast(`Appearance: ${next === "system" ? "follow system" : next}`, "info");
+  });
+});
+
+applyTheme(getThemeMode());
+
+// ---------------------------------------------------------------
+// About dialog
+// ---------------------------------------------------------------
+
+const aboutModal = document.getElementById("about-modal");
+const aboutMain = document.getElementById("about-main");
+const aboutLicenses = document.getElementById("about-licenses");
+const aboutVersion = document.getElementById("about-version");
+const aboutInfo = document.getElementById("about-info");
+
+function aboutInfoText() {
+  const info = (window.nexapass && window.nexapass.info) || null;
+  if (info) {
+    return [
+      `NexaPass ${info.appVersion}`,
+      `Electron ${info.electron} · Chromium ${info.chrome.split(".").slice(0, 2).join(".")}`,
+      info.os,
+    ].join("\n");
+  }
+  const ua = navigator.userAgent;
+  const chrome = (ua.match(/Chrom(?:e|ium)\/([\d.]+)/) || [])[1];
+  return [
+    "NexaPass (web)",
+    chrome ? `Browser: Chromium ${chrome}` : `Browser: ${ua}`,
+    navigator.platform || "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function openAbout() {
+  const info = (window.nexapass && window.nexapass.info) || null;
+  aboutVersion.textContent = info ? `Version ${info.appVersion}` : "Web version";
+  aboutInfo.textContent = aboutInfoText();
+  aboutMain.classList.remove("hidden");
+  aboutLicenses.classList.add("hidden");
+  aboutModal.classList.remove("hidden");
+}
+
+function closeAbout() {
+  aboutModal.classList.add("hidden");
+}
+
+document.querySelectorAll(".about-open").forEach((btn) => {
+  btn.addEventListener("click", openAbout);
+});
+aboutModal.querySelectorAll("[data-about-close]").forEach((el) => {
+  el.addEventListener("click", closeAbout);
+});
+document.getElementById("about-licenses-btn").addEventListener("click", () => {
+  aboutMain.classList.add("hidden");
+  aboutLicenses.classList.remove("hidden");
+});
+document.getElementById("about-licenses-back").addEventListener("click", () => {
+  aboutLicenses.classList.add("hidden");
+  aboutMain.classList.remove("hidden");
+});
+document.getElementById("about-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(aboutInfoText());
+    showToast("Version info copied", "success");
+  } catch (err) {
+    showToast("Could not copy version info", "error");
+  }
+});
+
+if (window.nexapass && window.nexapass.onShowAbout) {
+  window.nexapass.onShowAbout(openAbout);
+}
 
 // ---------------------------------------------------------------
 // Init
