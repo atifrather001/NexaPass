@@ -33,6 +33,11 @@
       </div>
 
       <div class="form-hint" id="vault-hint">No vault found — create a new vault.</div>
+      <div class="vault-location-line desktop-only">
+        <span class="vault-location-label">Vault location:</span>
+        <span class="vault-location-name" data-location-name>On this device</span>
+        <button type="button" class="link-btn location-open">Change</button>
+      </div>
 
       <div class="form-actions">
         <button id="unlock-btn" class="btn btn-primary">Unlock Vault</button>
@@ -95,6 +100,12 @@
           <button class="sidebar-item" data-category="bank">Banking</button>
           <button class="sidebar-item" data-category="social">Social</button>
           <button class="sidebar-item" data-category="other">Other</button>
+        </div>
+        <div class="sidebar-section sidebar-vault desktop-only">
+          <div class="section-label">VAULT LOCATION</div>
+          <div class="sidebar-vault-name" data-location-name>On this device</div>
+          <div class="sidebar-vault-path" data-location-path></div>
+          <button type="button" class="btn btn-ghost btn-sm location-open">Change location…</button>
         </div>
       </aside>
 
@@ -190,6 +201,7 @@
             <label>Notes</label>
             <div class="detail-value detail-notes" id="detail-notes"></div>
           </div>
+          <div class="shortcut-hint" id="shortcut-hint"></div>
         </div>
       </aside>
     </div>
@@ -302,6 +314,51 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ============ VAULT LOCATION DIALOG ============ -->
+  <div id="location-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="location-title">
+    <div class="modal-backdrop" data-location-close></div>
+    <div class="modal-card location-card">
+      <div class="modal-header">
+        <h3 id="location-title">Vault location</h3>
+        <button class="btn-icon" type="button" data-location-close title="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="location-intro">
+          Keep your vault on this device, or in a folder synced by OneDrive,
+          iCloud Drive, Google Drive or Dropbox to use it on all your computers.
+          Only the encrypted vault file (<code>NexaPass.vault</code>) is stored
+          there. Your master password never leaves this device.
+        </p>
+        <div class="location-current">
+          <div class="location-current-label">Current location</div>
+          <div class="location-current-name" data-location-name>On this device</div>
+          <div class="location-current-path" data-location-path></div>
+        </div>
+        <div class="location-options" id="location-options"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost hidden" id="location-reveal">Show vault file</button>
+        <div class="modal-actions-right">
+          <button type="button" class="btn btn-primary" data-location-close>Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ CHOICE DIALOG ============ -->
+  <div id="choice-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card choice-card">
+      <div class="modal-header">
+        <h3 id="choice-title"></h3>
+      </div>
+      <div class="modal-body">
+        <p id="choice-message" class="choice-message"></p>
+      </div>
+      <div class="modal-actions choice-actions" id="choice-actions"></div>
     </div>
   </div>
 

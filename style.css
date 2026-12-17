@@ -1027,3 +1027,175 @@ input, select, textarea {
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* ============ Vault location ============ */
+.link-btn {
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 0;
+}
+
+.link-btn:hover { text-decoration: underline; }
+
+.vault-location-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: -6px 0 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.vault-location-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sidebar {
+  overflow-y: auto;
+}
+
+.sidebar-vault {
+  margin-top: auto;
+  border-bottom: none;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-vault-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sidebar-vault-path {
+  margin: 4px 0 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.sidebar-vault-path:empty {
+  margin-bottom: 6px;
+}
+
+.location-card {
+  max-width: 600px;
+}
+
+.location-intro {
+  color: var(--text-muted);
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+
+.location-intro code {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.location-current {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.location-current-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.location-current-name {
+  font-weight: 700;
+}
+
+.location-current-path {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.location-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.location-option {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+}
+
+.location-option:hover {
+  background: var(--surface-hover);
+}
+
+.location-option.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.location-option-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.location-option-detail {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.location-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--accent);
+  border: 1px solid currentColor;
+}
+
+.choice-card {
+  max-width: 480px;
+  z-index: 1;
+}
+
+#choice-modal {
+  z-index: 150;
+}
+
+.choice-message {
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.choice-actions {
+  justify-content: flex-end;
+}
+
+/* ============ Shortcut hint ============ */
+.shortcut-hint {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}

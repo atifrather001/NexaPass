@@ -26,8 +26,14 @@ const {
   nativeTheme,
 } = require("electron");
 const os = require("node:os");
+const { registerVaultStorage } = require("./vault-storage");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+
+// Keep development runs (`npm start`) away from the installed app's data.
+if (!app.isPackaged) {
+  app.setPath("userData", path.join(app.getPath("appData"), "NexaPass-Dev"));
+}
 
 const APP_SCHEME = "nexapass";
 const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -245,6 +251,7 @@ app.setAboutPanelOptions({
 
 app.whenReady().then(() => {
   registerIpc();
+  registerVaultStorage();
   buildMenu();
   registerAppProtocol();
   registerDownloadHandler();

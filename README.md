@@ -11,10 +11,10 @@ Prebuilt installers for Windows and macOS are attached to
 
 | Platform | File |
 |----------|------|
-| Windows (installer) | `NexaPass-1.1.0-win-x64-setup.exe` |
-| Windows (portable) | `NexaPass-1.1.0-win-x64-portable.exe` |
-| macOS (Apple Silicon) | `NexaPass-1.1.0-mac-arm64.dmg` |
-| macOS (Intel) | `NexaPass-1.1.0-mac-x64.dmg` |
+| Windows (installer) | `NexaPass-1.2.0-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.2.0-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.2.0-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.2.0-mac-x64.dmg` |
 
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
@@ -27,6 +27,16 @@ or Gatekeeper (macOS) — see [Code signing](#code-signing).
 - Groups/categories (Web, Email, Banking, Social, Other) and favorites (★)
 - Live search
 - One-click copy for password / username / website (clipboard auto-clears after 30 s)
+- Keyboard shortcuts on the selected entry: **⌘B / Ctrl+B** copies the username,
+  **⌘C / Ctrl+C** copies the password (normal copy still works in text fields
+  or when text is selected)
+- **Vault location** (desktop app): keep the vault on this device, or as one
+  encrypted `NexaPass.vault` file in a folder synced by OneDrive, iCloud Drive,
+  Google Drive, Dropbox or Proton Drive (detected automatically), or any folder
+  you choose. Moving between locations copies the encrypted vault; if a vault
+  already exists there you can switch to it or replace it (the old one is kept
+  as a backup). If another computer changes the file while you have it open,
+  NexaPass asks before overwriting.
 - Cryptographically secure password generator (`crypto.getRandomValues`) with
   length selector and strength meter
 - Auto-lock after 5 minutes of inactivity; manual lock
@@ -113,6 +123,17 @@ The Windows build is also unsigned. If SmartScreen appears, choose
 **More info → Run anyway**. To remove it for everyone, provide a Windows
 code-signing certificate (`.pfx` + password) as repository secrets.
 
+## Where the vault is stored
+
+- **On this device** (default): inside the app's own storage —
+  `~/Library/Application Support/NexaPass/` on macOS,
+  `%APPDATA%\NexaPass\` on Windows.
+- **In a folder**: choose *Change location…* at the bottom of the sidebar (or
+  *Change* on the unlock screen). The vault is written to
+  `<folder>/NexaPass.vault`; your master password and the decrypted data never
+  leave the computer. Point every computer at the same synced folder to share
+  one vault.
+
 ## Moving a vault between devices
 
 1. Unlock the vault and click **Export** — this downloads a JSON backup.
@@ -150,7 +171,8 @@ delete it after importing.
 
 ```
 main.js              Electron main process (window, menu, nexapass:// protocol)
-preload.js           Minimal bridge: version info, About menu, theme
+preload.js           Minimal bridge: version info, About menu, theme, vault file
+vault-storage.js     Main-process storage of the vault file in a chosen folder
 index.html           App UI (incl. About dialog)
 theme.js             Applies the saved light/dark choice before first paint
 style.css            Styles

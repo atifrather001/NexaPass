@@ -234,6 +234,55 @@ function writeVaultToDb(ciphertextBase64) {
 }
 
 // ---------------------------------------------------------------
+// Vault storage: this device (IndexedDB) or a chosen folder (desktop)
+// ---------------------------------------------------------------
+
+const desktopVault = (window.nexapass && window.nexapass.vault) || null;
+let vaultLocation = { mode: "local" };
+let vaultFileMtime = null; // mtime of the vault file when we last read/wrote it
+
+async function loadVaultLocation() {
+  if (desktopVault) {
+    try {
+      vaultLocation = await desktopVault.getLocation();
+    } catch (err) {
+      vaultLocation = { mode: "local" };
+    }
+  }
+  renderVaultLocation();
+}
+
+/** Returns the stored ciphertext for the current location, or undefined. */
+async function readStoredVault() {
+  if (vaultLocation.mode === "folder") {
+    const result = await desktopVault.read();
+    if (result.error) throw new Error(result.error);
+    vaultFileMtime = result.data ? result.mtimeMs : null;
+    return result.data || undefined;
+  }
+  return readVaultFromDb();
+}
+
+async function writeStoredVault(ciphertextBase64, { force = false } = {}) {
+  if (vaultLocation.mode === "folder") {
+    const result = await desktopVault.write({
+      data: ciphertextBase64,
+      expectedMtime: vaultFileMtime,
+      force,
+    });
+    if (result.error) throw new Error(result.error);
+    if (result.conflict) {
+      const err = new Error("The vault file was changed on another device.");
+      err.conflict = true;
+      throw err;
+    }
+    vaultFileMtime = result.mtimeMs;
+    return;
+  }
+  return writeVaultToDb(ciphertextBase64);
+}
+
+// ---------------------------------------------------------------
 // Web Crypto encryption / decryption
 // ---------------------------------------------------------------
 
@@ -312,7 +361,7 @@ async function decryptVault(ciphertextBase64, password) {
 
 async function checkVaultExists() {
   try {
-    const stored = await readVaultFromDb();
+    const stored = await readStoredVault();
     state.vaultExists = !!stored;
     if (stored) {
       vaultHint.textContent = "Existing vault found — enter your master password.";
@@ -324,7 +373,9 @@ async function checkVaultExists() {
     }
   } catch (err) {
     console.error(err);
-    vaultHint.textContent = "Unable to check vault status.";
+    state.vaultExists = false;
+    vaultHint.textContent = err.message || "Unable to check vault status.";
+    unlockBtn.textContent = "Unlock Vault";
   }
 }
 
@@ -340,14 +391,14 @@ async function attemptUnlock() {
   unlockBtn.textContent = "Unlocking…";
 
   try {
-    const stored = await readVaultFromDb();
+    const stored = await readStoredVault();
 
     let vault;
     if (!stored) {
       // First-time setup: create an empty vault with this password.
       vault = { version: 1, entries: [] };
       const encrypted = await encryptVault(JSON.stringify(vault), password);
-      await writeVaultToDb(encrypted);
+      await writeStoredVault(encrypted);
       state.vaultExists = true;
     } else {
       let plaintext;
@@ -415,7 +466,35 @@ async function saveVault() {
     JSON.stringify(state.vault),
     state.masterPassword
   );
-  await writeVaultToDb(encrypted);
+  try {
+    await writeStoredVault(encrypted);
+  } catch (err) {
+    if (!err.conflict) throw err;
+    const choice = await askChoice(
+      "Vault changed on another device",
+      "Your vault file was updated from another computer after you unlocked it here. " +
+        "You can keep this computer's version (the other version is saved as a backup " +
+        "file next to it), or lock and reload the latest version (the change you just " +
+        "made here is not saved).",
+      [
+        { id: "reload", label: "Lock and reload" },
+        { id: "overwrite", label: "Keep this version", primary: true },
+      ],
+      { cancel: false }
+    );
+    if (choice === "overwrite") {
+      await desktopVault.backup(vaultLocation.folder);
+      await writeStoredVault(encrypted, { force: true });
+    } else {
+      await lockVault();
+      await applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);
+      showToast("Vault locked. Unlock it to load the latest version.", "info");
+      const reloadErr = new Error("Locked to reload the latest vault");
+      reloadErr.handled = true;
+      throw reloadErr;
+    }
+  }
   resetAutoLock();
 }
 
@@ -627,6 +706,7 @@ async function handleEntryFormSubmit(e) {
     closeModal();
     showToast(existing ? "Entry updated" : "Entry added", "success");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to save entry: " + err.message, "error");
   }
 }
@@ -649,6 +729,7 @@ async function deleteSelectedEntry() {
     render();
     showToast("Entry deleted", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to delete entry: " + err.message, "error");
   }
 }
@@ -692,6 +773,52 @@ async function copyUrl() {
   await copyToClipboard(entry.url, "Website");
 }
 
+// Keyboard shortcuts (KeePass-style):
+//   Cmd/Ctrl+B  copy the selected entry's username
+//   Cmd/Ctrl+C  copy the selected entry's password (normal text copy still
+//               works while typing in a field or when text is selected)
+const IS_MAC = /mac/i.test(navigator.platform || navigator.userAgent);
+const MOD_LABEL = IS_MAC ? "⌘" : "Ctrl+";
+
+function isTypingTarget(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function handleCopyShortcut(e) {
+  if (!state.isUnlocked || !state.selectedEntryId) return false;
+  const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+  if (!mod || e.altKey || e.shiftKey) return false;
+  const key = e.key.toLowerCase();
+  if (key !== "b" && key !== "c") return false;
+  if (isTypingTarget(document.activeElement)) return false;
+  if (key === "c") {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return false;
+  }
+  const entry = currentEntry();
+  if (!entry) return false;
+  e.preventDefault();
+  if (key === "b") {
+    if (entry.username) copyUsername();
+    else showToast("This entry has no username", "info");
+  } else {
+    copyPasswordToClipboard();
+  }
+  resetAutoLock();
+  return true;
+}
+
+function applyShortcutHints() {
+  copyUsernameBtn.title = `Copy username (${MOD_LABEL}B)`;
+  copyPasswordBtn.title = `Copy password (${MOD_LABEL}C)`;
+  const hint = document.getElementById("shortcut-hint");
+  if (hint) {
+    hint.textContent = `${MOD_LABEL}B copy username · ${MOD_LABEL}C copy password`;
+  }
+}
+
 async function toggleFavorite() {
   const entry = currentEntry();
   if (!entry) return;
@@ -702,6 +829,7 @@ async function toggleFavorite() {
     renderDetail();
     showToast(entry.favorite ? "Added to favorites" : "Removed from favorites", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to update favorite: " + err.message, "error");
   }
 }
@@ -834,6 +962,7 @@ function importVault() {
       render();
       showToast(`Imported ${imported.entries.length} entries`, "success");
     } catch (err) {
+      if (err.handled) return;
       showToast("Import failed: " + err.message, "error");
     }
   };
@@ -877,6 +1006,7 @@ modalDeleteBtn.addEventListener("click", async () => {
     render();
     showToast("Entry deleted", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to delete entry: " + err.message, "error");
   }
 });
@@ -929,11 +1059,17 @@ editEntryBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (!choiceModal.classList.contains("hidden")) return;
+  if (!locationModal.classList.contains("hidden")) {
+    if (e.key === "Escape") closeLocationDialog();
+    return;
+  }
   if (!aboutModal.classList.contains("hidden")) {
     if (e.key === "Escape") closeAbout();
     return;
   }
   const modalOpen = !entryModal.classList.contains("hidden");
+  if (!modalOpen && handleCopyShortcut(e)) return;
   if (e.key === "Escape" && modalOpen) {
     closeModal();
     return;
@@ -948,6 +1084,258 @@ window.addEventListener("keydown", (e) => {
 
 exportBtn.addEventListener("click", exportVault);
 importBtn.addEventListener("click", importVault);
+
+// ---------------------------------------------------------------
+// Choice dialog (small promise-based replacement for confirm())
+// ---------------------------------------------------------------
+
+const choiceModal = document.getElementById("choice-modal");
+
+function askChoice(title, message, buttons, { cancel = true } = {}) {
+  return new Promise((resolve) => {
+    document.getElementById("choice-title").textContent = title;
+    document.getElementById("choice-message").textContent = message;
+    const actions = document.getElementById("choice-actions");
+    actions.innerHTML = "";
+    const all = cancel ? [{ id: null, label: "Cancel" }, ...buttons] : buttons;
+    all.forEach((b) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn ${b.primary ? "btn-primary" : b.danger ? "btn-danger-ghost" : "btn-ghost"}`;
+      btn.textContent = b.label;
+      btn.addEventListener("click", () => {
+        choiceModal.classList.add("hidden");
+        resolve(b.id);
+      });
+      actions.appendChild(btn);
+    });
+    choiceModal.classList.remove("hidden");
+  });
+}
+
+// ---------------------------------------------------------------
+// Vault location dialog (desktop only)
+// ---------------------------------------------------------------
+
+const locationModal = document.getElementById("location-modal");
+const locationOptions = document.getElementById("location-options");
+const locationRevealBtn = document.getElementById("location-reveal");
+
+function deviceLabel() {
+  const p = (navigator.platform || "").toLowerCase();
+  if (p.includes("mac")) return "On this Mac";
+  if (p.includes("win")) return "On this PC";
+  return "On this device";
+}
+
+function locationName(loc) {
+  if (!loc || loc.mode !== "folder") return deviceLabel();
+  return loc.provider ? loc.provider : "Custom folder";
+}
+
+function renderVaultLocation() {
+  if (!desktopVault) {
+    document.querySelectorAll(".desktop-only").forEach((el) => el.classList.add("hidden"));
+    return;
+  }
+  document.querySelectorAll("[data-location-name]").forEach((el) => {
+    el.textContent = locationName(vaultLocation);
+  });
+  document.querySelectorAll("[data-location-path]").forEach((el) => {
+    el.textContent = vaultLocation.mode === "folder" ? vaultLocation.folder : "";
+    el.title = el.textContent;
+  });
+  locationRevealBtn.classList.toggle("hidden", vaultLocation.mode !== "folder");
+}
+
+function sameLocation(a, b) {
+  if (a.mode !== b.mode) return false;
+  return a.mode !== "folder" || a.folder === b.folder;
+}
+
+function optionButton({ title, detail, badge, active, onClick }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "location-option" + (active ? " active" : "");
+  const t = document.createElement("div");
+  t.className = "location-option-title";
+  t.textContent = title;
+  if (badge) {
+    const b = document.createElement("span");
+    b.className = "location-badge";
+    b.textContent = badge;
+    t.appendChild(b);
+  }
+  btn.appendChild(t);
+  if (detail) {
+    const d = document.createElement("div");
+    d.className = "location-option-detail";
+    d.textContent = detail;
+    btn.appendChild(d);
+  }
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+async function renderLocationOptions() {
+  locationOptions.innerHTML = "";
+  const local = { mode: "local" };
+  locationOptions.appendChild(
+    optionButton({
+      title: deviceLabel(),
+      detail: "Stored privately inside NexaPass on this computer.",
+      badge: vaultLocation.mode !== "folder" ? "Current" : "",
+      active: vaultLocation.mode !== "folder",
+      onClick: () => switchVaultLocation(local),
+    })
+  );
+
+  let detected = [];
+  try {
+    detected = await desktopVault.detectFolders();
+  } catch (err) {}
+  detected.forEach((c) => {
+    const target = { mode: "folder", folder: c.folder, provider: c.provider };
+    const current = sameLocation(vaultLocation, target);
+    locationOptions.appendChild(
+      optionButton({
+        title: c.provider,
+        detail: c.folder,
+        badge: current ? "Current" : c.hasVault ? "Vault found" : "",
+        active: current,
+        onClick: () => switchVaultLocation(target),
+      })
+    );
+  });
+
+  if (vaultLocation.mode === "folder" && !detected.some((c) => c.folder === vaultLocation.folder)) {
+    locationOptions.appendChild(
+      optionButton({
+        title: locationName(vaultLocation),
+        detail: vaultLocation.folder,
+        badge: "Current",
+        active: true,
+        onClick: () => {},
+      })
+    );
+  }
+
+  locationOptions.appendChild(
+    optionButton({
+      title: "Choose another folder…",
+      detail: detected.length
+        ? "Any folder, for example a shared or network drive."
+        : "No OneDrive, iCloud Drive, Google Drive or Dropbox folder was found. Pick any folder.",
+      onClick: async () => {
+        const picked = await desktopVault.chooseFolder();
+        if (picked) {
+          await switchVaultLocation({ mode: "folder", folder: picked.folder, provider: picked.provider });
+        }
+      },
+    })
+  );
+}
+
+async function openLocationDialog() {
+  if (!desktopVault) return;
+  await loadVaultLocation();
+  locationModal.classList.remove("hidden");
+  await renderLocationOptions();
+}
+
+function closeLocationDialog() {
+  locationModal.classList.add("hidden");
+}
+
+/** Read the ciphertext stored at a location without changing anything. */
+async function peekVault(loc) {
+  if (loc.mode === "folder") {
+    const result = await desktopVault.read(loc.folder);
+    if (result.error) throw new Error(result.error);
+    return result.data || null;
+  }
+  return (await readVaultFromDb()) || null;
+}
+
+async function putVault(loc, data) {
+  if (loc.mode === "folder") {
+    const result = await desktopVault.write({ folder: loc.folder, data, force: true });
+    if (result.error) throw new Error(result.error);
+    return;
+  }
+  await writeVaultToDb(data);
+}
+
+async function switchVaultLocation(target) {
+  if (sameLocation(vaultLocation, target)) return;
+  const targetName = target.mode === "folder" ? locationName(target) : deviceLabel().replace(/^On /, "");
+
+  try {
+    let source = null;
+    try {
+      source = await peekVault(vaultLocation);
+    } catch (err) {
+      source = null; // current location unreachable: nothing to move
+    }
+    const existing = await peekVault(target);
+    let keepsCurrentVault = true;
+
+    if (source && !existing) {
+      await putVault(target, source);
+      showToast(`Vault moved to ${targetName}`, "success");
+    } else if (source && existing && source !== existing) {
+      const choice = await askChoice(
+        "A vault is already there",
+        `${targetName} already has a NexaPass vault. You can switch to that vault ` +
+          "(it opens with its own master password, and your current vault is left " +
+          "where it is), or replace it with your current vault (the old one is kept " +
+          "as a backup file when it is in a folder).",
+        [
+          { id: "replace", label: "Replace with my vault", danger: true },
+          { id: "use", label: "Use that vault", primary: true },
+        ]
+      );
+      if (!choice) return;
+      if (choice === "replace") {
+        if (target.mode === "folder") await desktopVault.backup(target.folder);
+        await putVault(target, source);
+        showToast(`Vault moved to ${targetName}`, "success");
+      } else {
+        keepsCurrentVault = false;
+      }
+    } else if (!source && existing) {
+      keepsCurrentVault = false;
+    }
+
+    vaultLocation = await desktopVault.setLocation(
+      target.mode === "folder" ? { mode: "folder", folder: target.folder } : { mode: "local" }
+    );
+    vaultFileMtime = null;
+    renderVaultLocation();
+
+    if (state.isUnlocked && !keepsCurrentVault) {
+      await lockVault();
+      showToast(`Switched to the vault in ${targetName}. Unlock it with its master password.`, "info");
+    } else if (state.isUnlocked) {
+      await readStoredVault(); // remember the file's timestamp for conflict checks
+    } else if (!keepsCurrentVault || !source) {
+      showToast(`Vault location: ${targetName}`, "info");
+    }
+    await applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);
+    await renderLocationOptions();
+  } catch (err) {
+    showToast("Could not change vault location: " + err.message, "error");
+  }
+}
+
+document.querySelectorAll(".location-open").forEach((btn) => {
+  btn.addEventListener("click", openLocationDialog);
+});
+locationModal.querySelectorAll("[data-location-close]").forEach((el) => {
+  el.addEventListener("click", closeLocationDialog);
+});
+locationRevealBtn.addEventListener("click", () => desktopVault && desktopVault.reveal());
 
 // ---------------------------------------------------------------
 // Appearance (system / light / dark)
@@ -1074,4 +1462,5 @@ if (window.nexapass && window.nexapass.onShowAbout) {
 // Init
 // ---------------------------------------------------------------
 
-checkVaultExists();
+applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);

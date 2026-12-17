@@ -5,6 +5,7 @@
  *  - app/runtime version info for the About dialog
  *  - a listener for the native "About NexaPass" menu item
  *  - a way to tell the native window which theme the user picked
+ *  - vault file storage in a user-chosen (e.g. cloud-synced) folder
  */
 const { contextBridge, ipcRenderer } = require("electron");
 
@@ -26,6 +27,16 @@ contextBridge.exposeInMainWorld("nexapass", {
   onShowAbout(callback) {
     ipcRenderer.on("show-about", () => callback());
   },
+  vault: Object.freeze({
+    getLocation: () => ipcRenderer.invoke("vault:get-location"),
+    detectFolders: () => ipcRenderer.invoke("vault:detect-folders"),
+    chooseFolder: () => ipcRenderer.invoke("vault:choose-folder"),
+    read: (folder) => ipcRenderer.invoke("vault:read", folder ? { folder } : null),
+    write: (args) => ipcRenderer.invoke("vault:write", args),
+    backup: (folder) => ipcRenderer.invoke("vault:backup", folder),
+    setLocation: (loc) => ipcRenderer.invoke("vault:set-location", loc),
+    reveal: () => ipcRenderer.invoke("vault:reveal"),
+  }),
   setTheme(mode) {
     if (mode === "light" || mode === "dark" || mode === "system") {
       ipcRenderer.send("set-theme", mode);
