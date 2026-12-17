@@ -4,6 +4,21 @@ A cross-platform, offline password manager in the spirit of KeePass — for
 **Windows**, **macOS**, and the **browser**. Your vault is encrypted with
 AES-256-GCM and stored only on your own machine.
 
+## Download installers
+
+Prebuilt installers for Windows and macOS are attached to
+[GitHub Releases](https://github.com/atifrather001/NexaPass/releases/latest):
+
+| Platform | File |
+|----------|------|
+| Windows (installer) | `NexaPass-1.0.0-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.0.0-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.0.0-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.0.0-mac-x64.dmg` |
+
+Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
+or Gatekeeper (macOS) — see [Code signing](#code-signing).
+
 ## Features
 
 - Master-password vault (first run creates the vault; later runs unlock it)
