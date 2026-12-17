@@ -1,24 +1,106 @@
 /**
  * NexaPass - Styles
  * Clean, modern password-manager UI (KeePass-inspired)
+ * Light and dark appearance: follows the system unless the user picks one
+ * (html[data-theme="light" | "dark"]).
  */
 
 :root {
+  color-scheme: light;
   --bg: #f5f7fa;
   --surface: #ffffff;
+  --surface-alt: #f8fafc;
   --surface-hover: #f2f4f8;
+  --input-bg: #ffffff;
+  --control-bg: #ffffff;
   --border: #d9dde4;
   --text: #1f2937;
   --text-muted: #6b7280;
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
+  --primary-soft: #eef2ff;
+  --focus-ring: rgba(37, 99, 235, 0.12);
   --danger: #dc2626;
   --danger-hover: #b91c1c;
+  --danger-border: #fecaca;
+  --danger-soft: #fef2f2;
   --success: #059669;
+  --accent: #059669;
+  --icon-bg: #e2e8f0;
+  --track: #e5e7eb;
+  --star-soft: #fffbeb;
+  --star-border: #fcd34d;
+  --backdrop: rgba(0, 0, 0, 0.35);
+  --toast-bg: #1f2937;
+  --toast-text: #ffffff;
   --radius: 10px;
   --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
   --sidebar-width: 260px;
   --detail-width: 380px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f141b;
+    --surface: #161c25;
+    --surface-alt: #1b222d;
+    --surface-hover: #212a37;
+    --input-bg: #0f141b;
+    --control-bg: #1b222d;
+    --border: #2b3544;
+    --text: #e5e9f0;
+    --text-muted: #94a0b2;
+    --primary: #3b82f6;
+    --primary-hover: #60a5fa;
+    --primary-soft: rgba(59, 130, 246, 0.16);
+    --focus-ring: rgba(59, 130, 246, 0.3);
+    --danger: #f87171;
+    --danger-hover: #fca5a5;
+    --danger-border: rgba(248, 113, 113, 0.4);
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --success: #34d399;
+    --accent: #5eead4;
+    --icon-bg: #2b3544;
+    --track: #2b3544;
+    --star-soft: rgba(245, 158, 11, 0.14);
+    --star-border: rgba(252, 211, 77, 0.5);
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --toast-bg: #e5e9f0;
+    --toast-text: #0f141b;
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f141b;
+  --surface: #161c25;
+  --surface-alt: #1b222d;
+  --surface-hover: #212a37;
+  --input-bg: #0f141b;
+  --control-bg: #1b222d;
+  --border: #2b3544;
+  --text: #e5e9f0;
+  --text-muted: #94a0b2;
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-soft: rgba(59, 130, 246, 0.16);
+  --focus-ring: rgba(59, 130, 246, 0.3);
+  --danger: #f87171;
+  --danger-hover: #fca5a5;
+  --danger-border: rgba(248, 113, 113, 0.4);
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --success: #34d399;
+  --accent: #5eead4;
+  --icon-bg: #2b3544;
+  --track: #2b3544;
+  --star-soft: rgba(245, 158, 11, 0.14);
+  --star-border: rgba(252, 211, 77, 0.5);
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --toast-bg: #e5e9f0;
+  --toast-text: #0f141b;
+  --shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 * {
@@ -133,7 +215,7 @@ input, select, textarea {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--input-bg);
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -142,7 +224,7 @@ input, select, textarea {
 .form-group select:focus,
 .form-group textarea:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .form-hint {
@@ -191,7 +273,7 @@ input, select, textarea {
 }
 
 .btn-ghost {
-  background: #fff;
+  background: var(--control-bg);
   color: var(--text);
   border-color: var(--border);
 }
@@ -209,7 +291,7 @@ input, select, textarea {
   justify-content: center;
   font-size: 16px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--control-bg);
   cursor: pointer;
 }
 
@@ -220,7 +302,7 @@ input, select, textarea {
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: #fff;
+  background: var(--control-bg);
 }
 
 .btn-sm {
@@ -229,13 +311,13 @@ input, select, textarea {
 }
 
 .btn-danger-ghost {
-  background: #fff;
+  background: var(--control-bg);
   color: var(--danger);
-  border-color: #fecaca;
+  border-color: var(--danger-border);
 }
 
 .btn-danger-ghost:hover:not(:disabled) {
-  background: #fef2f2;
+  background: var(--danger-soft);
 }
 
 .btn-icon-sm {
@@ -295,7 +377,7 @@ input, select, textarea {
   padding-left: 32px;
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: #f8fafc;
+  background: var(--surface-alt);
   font-size: 13px;
   outline: none;
   transition: border-color 0.15s;
@@ -303,7 +385,7 @@ input, select, textarea {
 
 .search-box input:focus {
   border-color: var(--primary);
-  background: #fff;
+  background: var(--input-bg);
 }
 
 .app-body {
@@ -354,7 +436,7 @@ input, select, textarea {
 }
 
 .sidebar-item.active {
-  background: #eef2ff;
+  background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary);
 }
@@ -404,7 +486,7 @@ input, select, textarea {
 }
 
 .entry-item.selected {
-  background: #eef2ff;
+  background: var(--primary-soft);
   border-left: 3px solid var(--primary);
   padding-left: 17px;
 }
@@ -413,7 +495,7 @@ input, select, textarea {
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: #e2e8f0;
+  background: var(--icon-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -517,8 +599,8 @@ input, select, textarea {
 }
 
 .star-btn.active {
-  background: #fffbeb;
-  border-color: #fcd34d;
+  background: var(--star-soft);
+  border-color: var(--star-border);
 }
 
 .detail-value-row {
@@ -563,7 +645,7 @@ input, select, textarea {
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--backdrop);
   backdrop-filter: blur(2px);
 }
 
@@ -595,7 +677,7 @@ input, select, textarea {
   justify-content: space-between;
   padding: 20px 24px;
   border-bottom: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-alt);
 }
 
 .modal-header h3 {
@@ -617,7 +699,7 @@ input, select, textarea {
   gap: 10px;
   padding: 16px 24px;
   border-top: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-alt);
   flex-shrink: 0;
 }
 
@@ -702,7 +784,7 @@ input, select, textarea {
 
 .strength-bar {
   height: 6px;
-  background: #e5e7eb;
+  background: var(--track);
   border-radius: 3px;
   overflow: hidden;
   margin-bottom: 6px;
@@ -722,8 +804,8 @@ input, select, textarea {
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;
-  background: var(--text);
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-text);
   border-radius: 8px;
   font-size: 13px;
   z-index: 200;
@@ -742,3 +824,206 @@ input, select, textarea {
 }
 
 .empty-state h3 { font-size: 17px; margin-bottom: 8px; color: var(--text); }
+
+/* ============ Logo / appearance controls ============ */
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.brand-large {
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.brand-large .brand-logo {
+  width: 84px;
+  height: 84px;
+  filter: drop-shadow(0 6px 18px rgba(16, 185, 129, 0.25));
+}
+
+.brand-large .brand-name {
+  font-size: 24px;
+}
+
+.unlock-card .subtitle {
+  text-align: center;
+}
+
+.unlock-corner {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.theme-toggle {
+  min-width: 92px;
+}
+
+/* ============ About dialog ============ */
+.about-card {
+  position: relative;
+  width: calc(100% - 32px);
+  max-width: 520px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 28px 32px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.about-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.about-logo {
+  width: 104px;
+  height: 104px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 24px rgba(16, 185, 129, 0.3));
+}
+
+.about-name {
+  margin-top: 14px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.about-version {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.about-tagline {
+  margin-top: 18px;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.about-desc {
+  margin-top: 12px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+.about-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.about-btn {
+  width: 100%;
+  background: var(--surface-alt);
+}
+
+.about-info {
+  margin-top: 16px;
+  padding: 14px 18px;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.about-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.about-copy:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.about-footer {
+  margin-top: 18px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-muted);
+}
+
+.about-footer a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.about-licenses {
+  text-align: left;
+}
+
+.about-licenses h3 {
+  margin: 14px 0 12px;
+  font-size: 18px;
+}
+
+.license-block {
+  margin-bottom: 16px;
+}
+
+.license-block h4 {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.license-block pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+.license-block ul {
+  padding-left: 18px;
+  line-height: 1.8;
+  color: var(--text-muted);
+}
+
+.license-block strong {
+  color: var(--text);
+}
+
+.license-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

@@ -11,10 +11,10 @@ Prebuilt installers for Windows and macOS are attached to
 
 | Platform | File |
 |----------|------|
-| Windows (installer) | `NexaPass-1.0.0-win-x64-setup.exe` |
-| Windows (portable) | `NexaPass-1.0.0-win-x64-portable.exe` |
-| macOS (Apple Silicon) | `NexaPass-1.0.0-mac-arm64.dmg` |
-| macOS (Intel) | `NexaPass-1.0.0-mac-x64.dmg` |
+| Windows (installer) | `NexaPass-1.1.0-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.1.0-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.1.0-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.1.0-mac-x64.dmg` |
 
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
@@ -31,6 +31,10 @@ or Gatekeeper (macOS) — see [Code signing](#code-signing).
   length selector and strength meter
 - Auto-lock after 5 minutes of inactivity; manual lock
 - JSON export / import for encrypted-vault backups and moving between devices
+- Light and dark appearance: follows the system by default, with a
+  System / Light / Dark toggle in the toolbar
+- About dialog (toolbar, or *NexaPass → About NexaPass* on macOS / *Help →
+  About NexaPass* on Windows) with version info you can copy for bug reports
 - Same codebase runs as a desktop app (Electron) and directly in a browser
 
 ## Run in the browser
@@ -137,16 +141,23 @@ delete it after importing.
 - No recovery if the master password is forgotten (by design).
 - No cloud sync, browser autofill extension, or TOTP yet.
 - No change-master-password screen yet.
-- App icon is the default Electron icon; add `build/icon.ico` (Windows) and
-  `build/icon.icns` (macOS) to brand the installers.
+- App icons live in `build/` (`icon.icns` for macOS, `icon.ico` for Windows,
+  `icon.png` for Linux); the in-app logo is `assets/logo.png`.
+- macOS builds are ad-hoc signed by `scripts/adhoc-sign.js` so they launch on
+  Apple silicon without a Developer ID certificate.
 
 ## Project structure
 
 ```
-main.js              Electron main process (window + nexapass:// protocol)
-index.html           App UI
+main.js              Electron main process (window, menu, nexapass:// protocol)
+preload.js           Minimal bridge: version info, About menu, theme
+index.html           App UI (incl. About dialog)
+theme.js             Applies the saved light/dark choice before first paint
 style.css            Styles
 app.js               Client-side logic (Web Crypto, IndexedDB, UI)
+assets/logo.png      In-app logo
+build/               App icons for the installers
+scripts/             Build hooks (macOS ad-hoc signing)
 package.json         Scripts + electron-builder configuration
 .github/workflows/   CI: builds Windows + macOS artifacts
 ```

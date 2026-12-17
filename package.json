@@ -1,7 +1,7 @@
 {
   "name": "nexapass",
   "productName": "NexaPass",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A cross-platform, offline password manager (KeePass-style) for Windows, macOS and the browser. AES-256-GCM encrypted vault stored locally.",
   "main": "main.js",
   "author": {
@@ -36,11 +36,17 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "index.html",
       "app.js",
-      "style.css"
+      "theme.js",
+      "style.css",
+      "assets/logo.png"
     ],
+    "copyright": "© 2026 NexaSecure Cloud and AI",
+    "afterPack": "scripts/adhoc-sign.js",
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -72,6 +78,8 @@
           "arch": ["x64", "arm64"]
         }
       ],
+      "icon": "build/icon.icns",
+      "identity": null,
       "category": "public.app-category.security",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },

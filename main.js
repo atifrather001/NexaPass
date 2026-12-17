@@ -8,7 +8,8 @@
  *
  * Security posture:
  *  - nodeIntegration: false, contextIsolation: true, sandbox: true
- *  - Only three known local files are served by the custom protocol
+ *  - Only a handful of known local files are served by the custom protocol
+ *  - A minimal preload bridge exposes version info, the About menu and theme
  *  - External links open in the system browser, never inside the app
  */
 
@@ -20,7 +21,11 @@ const {
   shell,
   dialog,
   session,
+  Menu,
+  ipcMain,
+  nativeTheme,
 } = require("electron");
+const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -31,7 +36,26 @@ const MIME_TYPES = {
   "index.html": "text/html; charset=utf-8",
   "style.css": "text/css; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
+  "theme.js": "text/javascript; charset=utf-8",
+  "assets/logo.png": "image/png",
 };
+
+const REPO_URL = "https://github.com/atifrather001/NexaPass";
+
+function osLabel() {
+  const arch = process.arch;
+  if (process.platform === "darwin") {
+    return `macOS ${process.getSystemVersion()} (${arch})`;
+  }
+  if (process.platform === "win32") {
+    return `Windows ${os.release()} (${arch})`;
+  }
+  return `${os.type()} ${os.release()} (${arch})`;
+}
+
+function themeBackground() {
+  return nativeTheme.shouldUseDarkColors ? "#0f141b" : "#f5f7fa";
+}
 
 const CSP =
   "default-src 'self' blob:; script-src 'self'; " +
@@ -113,9 +137,15 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     title: "NexaPass",
-    backgroundColor: "#f5f7fa",
+    backgroundColor: themeBackground(),
+    icon: path.join(__dirname, "assets", "logo.png"),
     show: false,
     webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      additionalArguments: [
+        `--nexapass-version=${encodeURIComponent(app.getVersion())}`,
+        `--nexapass-os=${encodeURIComponent(osLabel())}`,
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -146,7 +176,76 @@ function createWindow() {
   });
 }
 
+function showAbout() {
+  const win = BrowserWindow.getFocusedWindow() || mainWindow;
+  if (win) {
+    win.show();
+    win.webContents.send("show-about");
+  }
+}
+
+function buildMenu() {
+  const isMac = process.platform === "darwin";
+  const aboutItem = { label: "About NexaPass", click: showAbout };
+  const helpLinks = [
+    { label: "NexaPass on GitHub", click: () => shell.openExternal(REPO_URL) },
+    {
+      label: "Report an Issue",
+      click: () => shell.openExternal(`${REPO_URL}/issues/new`),
+    },
+  ];
+
+  const template = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              aboutItem,
+              { type: "separator" },
+              { role: "services" },
+              { type: "separator" },
+              { role: "hide" },
+              { role: "hideOthers" },
+              { role: "unhide" },
+              { type: "separator" },
+              { role: "quit" },
+            ],
+          },
+        ]
+      : []),
+    { role: "fileMenu" },
+    { role: "editMenu" },
+    { role: "viewMenu" },
+    { role: "windowMenu" },
+    {
+      role: "help",
+      submenu: isMac ? helpLinks : [...helpLinks, { type: "separator" }, aboutItem],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function registerIpc() {
+  ipcMain.on("set-theme", (_event, mode) => {
+    if (mode === "light" || mode === "dark" || mode === "system") {
+      nativeTheme.themeSource = mode;
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.setBackgroundColor(themeBackground());
+      }
+    }
+  });
+}
+
+app.setAboutPanelOptions({
+  applicationName: "NexaPass",
+  copyright: "© 2026 NexaSecure Cloud and AI",
+});
+
 app.whenReady().then(() => {
+  registerIpc();
+  buildMenu();
   registerAppProtocol();
   registerDownloadHandler();
   createWindow();
