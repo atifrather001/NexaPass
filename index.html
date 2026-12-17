@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexaPass — Secure Password Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ============ UNLOCK / LOGIN SCREEN ============ -->
+  <div id="unlock-screen" class="screen">
+    <div class="unlock-card">
+      <div class="brand">
+        <div class="brand-mark">N</div>
+        <div class="brand-name">NexaPass</div>
+      </div>
+      <p class="subtitle">Unlock your password vault</p>
+
+      <div class="form-group">
+        <label for="master-password">Master Password</label>
+        <input
+          type="password"
+          id="master-password"
+          placeholder="Enter your master password"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="form-hint" id="vault-hint">No vault found — create a new vault.</div>
+
+      <div class="form-actions">
+        <button id="unlock-btn" class="btn btn-primary">Unlock Vault</button>
+      </div>
+
+      <p class="footer-note">
+        Your data is encrypted locally with AES-256-GCM. Nothing leaves your
+        computer.
+      </p>
+    </div>
+  </div>
+
+  <!-- ============ MAIN APP ============ -->
+  <div id="app-shell" class="screen app-shell hidden">
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand small">
+          <div class="brand-mark">N</div>
+          <div class="brand-name">NexaPass</div>
+        </div>
+        <button id="lock-btn" class="btn btn-ghost" title="Lock vault">
+          Lock
+        </button>
+      </div>
+      <div class="header-center">
+        <div class="search-box">
+          <input
+            type="text"
+            id="search-input"
+            placeholder="Search entries…"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="add-entry-btn" class="btn btn-primary">+ Add Entry</button>
+        <button id="export-btn" class="btn btn-ghost" title="Export vault">
+          Export
+        </button>
+        <button id="import-btn" class="btn btn-ghost" title="Import vault">
+          Import
+        </button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <!-- Sidebar: groups -->
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <div class="section-label">GROUPS</div>
+          <button class="sidebar-item active" data-group="all">All Entries</button>
+          <button class="sidebar-item" data-group="favorites">Favorites</button>
+        </div>
+        <div class="sidebar-section">
+          <div class="section-label">CATEGORIES</div>
+          <button class="sidebar-item" data-category="web">Web</button>
+          <button class="sidebar-item" data-category="email">Email</button>
+          <button class="sidebar-item" data-category="bank">Banking</button>
+          <button class="sidebar-item" data-category="social">Social</button>
+          <button class="sidebar-item" data-category="other">Other</button>
+        </div>
+      </aside>
+
+      <!-- Entries list -->
+      <section class="entries-list">
+        <div class="entries-toolbar">
+          <span id="entry-count" class="count-badge">0 entries</span>
+        </div>
+        <ul id="entries-container" class="entries-container"></ul>
+      </section>
+
+      <!-- Entry detail -->
+      <aside class="entry-detail">
+        <div class="detail-empty">
+          <p>Select an entry to view details</p>
+        </div>
+        <div class="detail-content hidden">
+          <div class="detail-header">
+            <button
+              class="btn-icon star-btn"
+              id="favorite-toggle"
+              title="Toggle favorite"
+            >
+              ☆
+            </button>
+            <div class="detail-header-actions">
+              <button class="btn btn-ghost btn-sm" id="edit-entry-btn">Edit</button>
+              <button class="btn btn-danger-ghost btn-sm" id="delete-entry-btn">
+                Delete
+              </button>
+            </div>
+          </div>
+          <div class="detail-field">
+            <label>Title</label>
+            <div class="detail-value" id="detail-title"></div>
+          </div>
+          <div class="detail-field">
+            <label>Username / Email</label>
+            <div class="detail-value-row">
+              <div class="detail-value" id="detail-username"></div>
+              <button
+                id="copy-username"
+                class="btn-icon btn-icon-sm"
+                title="Copy username"
+              >
+                📋
+              </button>
+            </div>
+          </div>
+          <div class="detail-field password-field">
+            <label>Password</label>
+            <div class="password-wrapper">
+              <div class="detail-value" id="detail-password"></div>
+              <button
+                id="copy-password"
+                class="btn-icon btn-icon-sm"
+                title="Copy password"
+              >
+                📋
+              </button>
+              <button
+                id="toggle-password"
+                class="btn-icon btn-icon-sm"
+                title="Show / hide password"
+              >
+                👁️
+              </button>
+            </div>
+          </div>
+          <div class="detail-field">
+            <label>Website</label>
+            <div class="detail-value-row">
+              <a
+                class="detail-value detail-link"
+                id="detail-url"
+                target="_blank"
+                rel="noopener noreferrer"
+              ></a>
+              <button
+                id="copy-url"
+                class="btn-icon btn-icon-sm"
+                title="Copy website"
+              >
+                📋
+              </button>
+            </div>
+          </div>
+          <div class="detail-field">
+            <label>Category</label>
+            <div class="detail-value" id="detail-category"></div>
+          </div>
+          <div class="detail-field">
+            <label>Notes</label>
+            <div class="detail-value detail-notes" id="detail-notes"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ============ ADD / EDIT ENTRY MODAL ============ -->
+  <div id="entry-modal" class="modal hidden">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Add Entry</h3>
+        <button id="modal-close" class="btn-icon">✕</button>
+      </div>
+      <form id="entry-form">
+        <input type="hidden" id="entry-id" />
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="field-title">Title <span class="req">*</span></label>
+              <input type="text" id="field-title" required placeholder="e.g. GitHub" />
+            </div>
+            <div class="form-group">
+              <label for="field-category">Category</label>
+              <select id="field-category">
+                <option value="web">Web</option>
+                <option value="email">Email</option>
+                <option value="bank">Banking</option>
+                <option value="social">Social</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="field-username">Username / Email</label>
+              <input
+                type="text"
+                id="field-username"
+                placeholder="user@example.com"
+                autocomplete="off"
+              />
+            </div>
+            <div class="form-group">
+              <label for="field-url">Website URL</label>
+              <input type="url" id="field-url" placeholder="https://example.com" />
+            </div>
+            <div class="form-group full">
+              <label for="field-password">Password <span class="req">*</span></label>
+              <div class="password-input-wrapper">
+                <input
+                  type="password"
+                  id="field-password"
+                  required
+                  autocomplete="off"
+                  placeholder="Type or generate a password"
+                />
+                <button
+                  type="button"
+                  id="toggle-field-password"
+                  class="btn-icon"
+                  title="Show / hide password"
+                >
+                  <span>👁️</span>
+                </button>
+                <button
+                  type="button"
+                  id="gen-password"
+                  class="btn-icon"
+                  title="Generate strong password"
+                >
+                  🎲
+                </button>
+              </div>
+              <div class="password-meta">
+                <div class="password-strength" id="password-strength" style="display:none;">
+                  <div class="strength-bar"><div id="strength-fill"></div></div>
+                  <span id="strength-text"></span>
+                </div>
+                <label class="gen-length-label" for="gen-length">
+                  Length
+                  <select id="gen-length">
+                    <option value="8">8</option>
+                    <option value="12">12</option>
+                    <option value="16" selected>16</option>
+                    <option value="20">20</option>
+                    <option value="24">24</option>
+                    <option value="32">32</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="form-group full">
+              <label for="field-notes">Notes</label>
+              <textarea id="field-notes" rows="3" placeholder="Additional notes…"></textarea>
+            </div>
+            <div class="form-group full">
+              <label class="checkbox-label">
+                <input type="checkbox" id="field-favorite" />
+                <span>Mark as favorite</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="modal-delete" class="btn btn-danger-ghost hidden">
+            Delete Entry
+          </button>
+          <div class="modal-actions-right">
+            <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Entry</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ TOAST ============ -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
