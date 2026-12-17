@@ -62,17 +62,52 @@ The GitHub Actions workflow (`.github/workflows/build.yml`) builds **both
 Windows and macOS** on every push to `main` (and on manual dispatch). Download
 the artifacts from the repository's **Actions** tab.
 
-### Code signing
+### macOS: "Apple could not verify NexaPass is free of malware" / app won't open
 
-Builds are currently unsigned:
+This is Gatekeeper reacting to an **unsigned and not notarized** build — it is
+not a malware detection. You have two options:
 
-- **Windows**: SmartScreen may warn. Choose *More info → Run anyway*.
-- **macOS**: Gatekeeper may block the app. Right-click the app → *Open*, or
-  allow it under *System Settings → Privacy & Security → Open Anyway*.
+**Option A — allow it (no rebuild needed)**
 
-To ship signed/notarized builds later, add a Windows code-signing certificate
-and/or Apple Developer ID credentials as repository secrets and configure
-electron-builder accordingly.
+1. Open the `.dmg` and drag **NexaPass** into **Applications**.
+2. Try to open the app. When macOS shows the warning, click **Done**.
+3. Open **System Settings → Privacy & Security**, scroll to **Security**, click
+   **Open Anyway**, authenticate with Touch ID / password, then click
+   **Open Anyway** again.
+4. If macOS says the app is *damaged*, or the **Open Anyway** button does not
+   appear, run this in **Terminal** and then open the app normally:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/NexaPass.app
+   ```
+
+**Option B — build it locally on your Mac (no Gatekeeper warning)**
+
+Apps built locally are not quarantined. Requires Node.js 20+:
+
+```bash
+git clone https://github.com/atifrather001/NexaPass.git
+cd NexaPass
+npm install
+npm run dist:mac
+open release/mac-arm64/NexaPass.app   # Apple Silicon (Mac Studio)
+# open release/mac-x64/NexaPass.app    # Intel Mac
+```
+
+Or just run it in development mode with `npm start`.
+
+> Why this happens: Apple only removes the warning for apps signed with a
+> **Developer ID Application** certificate and **notarized** by Apple, which
+> requires a paid Apple Developer Program membership ($99/year). To fix it for
+> all users, add the certificate (`.p12` + password), Apple ID, app-specific
+> password, and team ID as repository secrets, then enable electron-builder's
+> `mac.notarize`.
+
+### Windows: SmartScreen warning
+
+The Windows build is also unsigned. If SmartScreen appears, choose
+**More info → Run anyway**. To remove it for everyone, provide a Windows
+code-signing certificate (`.pfx` + password) as repository secrets.
 
 ## Moving a vault between devices
 
