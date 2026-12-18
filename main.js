@@ -26,8 +26,14 @@ const {
   nativeTheme,
 } = require("electron");
 const os = require("node:os");
+const { registerVaultStorage } = require("./vault-storage");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+
+// Keep development runs (`npm start`) away from the installed app's data.
+if (!app.isPackaged) {
+  app.setPath("userData", path.join(app.getPath("appData"), "NexaPass-Dev"));
+}
 
 const APP_SCHEME = "nexapass";
 const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -37,6 +43,7 @@ const MIME_TYPES = {
   "style.css": "text/css; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
   "theme.js": "text/javascript; charset=utf-8",
+  "icons.js": "text/javascript; charset=utf-8",
   "assets/logo.png": "image/png",
 };
 
@@ -132,10 +139,10 @@ function registerDownloadHandler() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 760,
-    minWidth: 900,
-    minHeight: 560,
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 600,
     title: "NexaPass",
     backgroundColor: themeBackground(),
     icon: path.join(__dirname, "assets", "logo.png"),
@@ -245,6 +252,7 @@ app.setAboutPanelOptions({
 
 app.whenReady().then(() => {
   registerIpc();
+  registerVaultStorage();
   buildMenu();
   registerAppProtocol();
   registerDownloadHandler();

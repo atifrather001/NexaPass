@@ -234,6 +234,55 @@ function writeVaultToDb(ciphertextBase64) {
 }
 
 // ---------------------------------------------------------------
+// Vault storage: this device (IndexedDB) or a chosen folder (desktop)
+// ---------------------------------------------------------------
+
+const desktopVault = (window.nexapass && window.nexapass.vault) || null;
+let vaultLocation = { mode: "local" };
+let vaultFileMtime = null; // mtime of the vault file when we last read/wrote it
+
+async function loadVaultLocation() {
+  if (desktopVault) {
+    try {
+      vaultLocation = await desktopVault.getLocation();
+    } catch (err) {
+      vaultLocation = { mode: "local" };
+    }
+  }
+  renderVaultLocation();
+}
+
+/** Returns the stored ciphertext for the current location, or undefined. */
+async function readStoredVault() {
+  if (vaultLocation.mode === "folder") {
+    const result = await desktopVault.read();
+    if (result.error) throw new Error(result.error);
+    vaultFileMtime = result.data ? result.mtimeMs : null;
+    return result.data || undefined;
+  }
+  return readVaultFromDb();
+}
+
+async function writeStoredVault(ciphertextBase64, { force = false } = {}) {
+  if (vaultLocation.mode === "folder") {
+    const result = await desktopVault.write({
+      data: ciphertextBase64,
+      expectedMtime: vaultFileMtime,
+      force,
+    });
+    if (result.error) throw new Error(result.error);
+    if (result.conflict) {
+      const err = new Error("The vault file was changed on another device.");
+      err.conflict = true;
+      throw err;
+    }
+    vaultFileMtime = result.mtimeMs;
+    return;
+  }
+  return writeVaultToDb(ciphertextBase64);
+}
+
+// ---------------------------------------------------------------
 // Web Crypto encryption / decryption
 // ---------------------------------------------------------------
 
@@ -312,7 +361,7 @@ async function decryptVault(ciphertextBase64, password) {
 
 async function checkVaultExists() {
   try {
-    const stored = await readVaultFromDb();
+    const stored = await readStoredVault();
     state.vaultExists = !!stored;
     if (stored) {
       vaultHint.textContent = "Existing vault found — enter your master password.";
@@ -324,7 +373,9 @@ async function checkVaultExists() {
     }
   } catch (err) {
     console.error(err);
-    vaultHint.textContent = "Unable to check vault status.";
+    state.vaultExists = false;
+    vaultHint.textContent = err.message || "Unable to check vault status.";
+    unlockBtn.textContent = "Unlock Vault";
   }
 }
 
@@ -340,14 +391,14 @@ async function attemptUnlock() {
   unlockBtn.textContent = "Unlocking…";
 
   try {
-    const stored = await readVaultFromDb();
+    const stored = await readStoredVault();
 
     let vault;
     if (!stored) {
       // First-time setup: create an empty vault with this password.
       vault = { version: 1, entries: [] };
       const encrypted = await encryptVault(JSON.stringify(vault), password);
-      await writeVaultToDb(encrypted);
+      await writeStoredVault(encrypted);
       state.vaultExists = true;
     } else {
       let plaintext;
@@ -415,7 +466,35 @@ async function saveVault() {
     JSON.stringify(state.vault),
     state.masterPassword
   );
-  await writeVaultToDb(encrypted);
+  try {
+    await writeStoredVault(encrypted);
+  } catch (err) {
+    if (!err.conflict) throw err;
+    const choice = await askChoice(
+      "Vault changed on another device",
+      "Your vault file was updated from another computer after you unlocked it here. " +
+        "You can keep this computer's version (the other version is saved as a backup " +
+        "file next to it), or lock and reload the latest version (the change you just " +
+        "made here is not saved).",
+      [
+        { id: "reload", label: "Lock and reload" },
+        { id: "overwrite", label: "Keep this version", primary: true },
+      ],
+      { cancel: false }
+    );
+    if (choice === "overwrite") {
+      await desktopVault.backup(vaultLocation.folder);
+      await writeStoredVault(encrypted, { force: true });
+    } else {
+      await lockVault();
+      await applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);
+      showToast("Vault locked. Unlock it to load the latest version.", "info");
+      const reloadErr = new Error("Locked to reload the latest vault");
+      reloadErr.handled = true;
+      throw reloadErr;
+    }
+  }
   resetAutoLock();
 }
 
@@ -449,24 +528,114 @@ function filterEntries() {
   });
 }
 
+const GROUP_TITLES = {
+  all: "All Entries",
+  favorites: "Favorites",
+  web: "Web",
+  email: "Email",
+  bank: "Banking",
+  social: "Social",
+  other: "Other",
+};
+
+const CATEGORY_ICONS = { web: "globe", email: "mail", bank: "bank", social: "chat", other: "folder" };
+
+let sortState = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("nexapass-sort") || "null");
+    if (saved && saved.key) return saved;
+  } catch (e) {}
+  return { key: "title", dir: 1 };
+})();
+
+function icon(name, cls) {
+  return window.NPIcons ? window.NPIcons.icon(name, cls) : "";
+}
+
+function hostOf(url) {
+  const u = (url || "").trim();
+  if (!u) return "";
+  try {
+    return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "");
+  } catch (e) {
+    return u;
+  }
+}
+
+function formatDate(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  return d.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+    year: d.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
+function avatarHtml(entry, large) {
+  const color = categoryColor(entry.category);
+  const letter = escapeHtml(((entry.title || "?").trim()[0] || "?").toUpperCase());
+  return `<div class="entry-avatar${large ? " entry-avatar-lg" : ""}" style="--av:${color}">${letter}</div>`;
+}
+
+function sortEntries(list) {
+  const { key, dir } = sortState;
+  const val = (e) => {
+    if (key === "updatedAt") return e.updatedAt || e.createdAt || 0;
+    if (key === "url") return hostOf(e.url).toLowerCase();
+    return (e[key] || "").toString().toLowerCase();
+  };
+  return list.slice().sort((a, b) => {
+    const va = val(a);
+    const vb = val(b);
+    if (!va !== !vb) return va ? -1 : 1; // empty values always last
+    if (va < vb) return -1 * dir;
+    if (va > vb) return 1 * dir;
+    return (a.title || "").localeCompare(b.title || "");
+  });
+}
+
+function renderCounts() {
+  const entries = state.vault.entries;
+  const counts = { all: entries.length, favorites: entries.filter((e) => e.favorite).length };
+  ["web", "email", "bank", "social", "other"].forEach((c) => {
+    counts[c] = entries.filter((e) => (e.category || "other") === c).length;
+  });
+  document.querySelectorAll("[data-count]").forEach((el) => {
+    const n = counts[el.dataset.count] || 0;
+    el.textContent = n ? String(n) : "";
+  });
+}
+
+function renderSortHeader() {
+  document.querySelectorAll("#entries-header [data-sort]").forEach((col) => {
+    const active = col.dataset.sort === sortState.key;
+    col.classList.toggle("sorted", active);
+    col.querySelector(".sort-ind").textContent = active ? (sortState.dir === 1 ? "▲" : "▼") : "";
+  });
+}
+
 function renderEntries() {
-  const filtered = filterEntries();
+  const filtered = sortEntries(filterEntries());
   entriesContainer.innerHTML = "";
-  entryCount.textContent = `${filtered.length} entr${
-    filtered.length === 1 ? "y" : "ies"
-  }`;
+  entryCount.textContent = String(filtered.length);
+  document.getElementById("entries-group-title").textContent =
+    GROUP_TITLES[state.activeGroup] || "Entries";
+  renderCounts();
+  renderSortHeader();
 
   if (filtered.length === 0) {
-    const empty = document.createElement("div");
+    const empty = document.createElement("li");
     empty.className = "empty-state";
     const hasAny = state.vault.entries.length > 0;
     empty.innerHTML = `
+      <div class="empty-icon">${icon(hasAny ? "search" : "key")}</div>
       <h3>${hasAny ? "No matching entries" : "Your vault is empty"}</h3>
-      <p>${
-        hasAny
-          ? "Try a different search or group."
-          : 'Click "+ Add Entry" to save your first password.'
-      }</p>
+      <p>${hasAny ? "Try a different search or group." : "Choose “New Entry” to save your first password."}</p>
     `;
     entriesContainer.appendChild(empty);
     return;
@@ -474,32 +643,38 @@ function renderEntries() {
 
   filtered.forEach((entry) => {
     const li = document.createElement("li");
-    li.className = `entry-item${
-      state.selectedEntryId === entry.id ? " selected" : ""
-    }`;
+    const selected = state.selectedEntryId === entry.id;
+    li.className = `entry-item${selected ? " selected" : ""}`;
     li.dataset.id = entry.id;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", selected ? "true" : "false");
 
     li.innerHTML = `
-      <div class="entry-icon" style="background:${categoryColor(
-        entry.category
-      )}22; color:${categoryColor(entry.category)};">
-        ${entryIconFor(entry.category)}
+      <div class="col col-title">
+        ${avatarHtml(entry)}
+        <span class="entry-title">${escapeHtml(entry.title)}</span>
+        ${entry.favorite ? `<span class="fav-star" title="Favorite">${icon("starFilled")}</span>` : ""}
       </div>
-      <div class="entry-info">
-        <div class="entry-title">${
-          entry.favorite ? '<span class="fav-star">★</span> ' : ""
-        }${escapeHtml(entry.title)}</div>
-        <div class="entry-meta">
-          ${escapeHtml(categoryLabel(entry.category))} • ${
-      entry.username ? escapeHtml(entry.username) : "No username"
-    }
-        </div>
-      </div>
+      <div class="col col-user">${entry.username ? escapeHtml(entry.username) : '<span class="muted">—</span>'}</div>
+      <div class="col col-url">${entry.url ? escapeHtml(hostOf(entry.url)) : '<span class="muted">—</span>'}</div>
+      <div class="col col-mod">${escapeHtml(formatDate(entry.updatedAt || entry.createdAt))}</div>
     `;
 
     li.addEventListener("click", () => selectEntry(entry.id));
+    li.addEventListener("dblclick", () => openModal(entry));
     entriesContainer.appendChild(li);
   });
+
+  const sel = entriesContainer.querySelector(".entry-item.selected");
+  if (sel) sel.scrollIntoView({ block: "nearest" });
+}
+
+function moveSelection(delta) {
+  const ids = [...entriesContainer.querySelectorAll(".entry-item")].map((li) => li.dataset.id);
+  if (!ids.length) return;
+  const i = ids.indexOf(state.selectedEntryId);
+  const next = i === -1 ? (delta > 0 ? 0 : ids.length - 1) : Math.min(ids.length - 1, Math.max(0, i + delta));
+  selectEntry(ids[next]);
 }
 
 function renderDetail() {
@@ -524,20 +699,37 @@ function renderDetail() {
   detailPassword.textContent = state.passwordVisible
     ? entry.password || ""
     : "•".repeat((entry.password || "").length || 8);
-  detailCategory.textContent = categoryLabel(entry.category);
+  detailCategory.innerHTML = `${icon(CATEGORY_ICONS[entry.category] || "folder")}${escapeHtml(
+    categoryLabel(entry.category)
+  )}`;
   detailNotes.textContent = entry.notes || "";
+  document.getElementById("notes-card").classList.toggle("hidden", !entry.notes);
+  document.getElementById("detail-avatar").outerHTML = avatarHtml(entry, true).replace(
+    'class="entry-avatar',
+    'id="detail-avatar" class="entry-avatar'
+  );
+  togglePasswordBtn.innerHTML = icon(state.passwordVisible ? "eyeOff" : "eye");
+  const meta = [];
+  const fmt = (ts) =>
+    new Date(ts).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  if (entry.updatedAt) meta.push(`Modified ${fmt(entry.updatedAt)}`);
+  if (entry.createdAt && entry.createdAt !== entry.updatedAt) meta.push(`Created ${fmt(entry.createdAt)}`);
+  document.getElementById("detail-meta").textContent = meta.join(" · ");
 
   // Favorite state
-  favoriteToggleBtn.textContent = entry.favorite ? "★" : "☆";
+  favoriteToggleBtn.innerHTML = icon(entry.favorite ? "starFilled" : "star");
   favoriteToggleBtn.classList.toggle("active", !!entry.favorite);
 
   // Only show copy buttons when there is something to copy
   copyUsernameBtn.classList.toggle("hidden", !entry.username);
   copyUrlBtn.classList.toggle("hidden", !entry.url);
+  detailUsername.classList.toggle("muted", !entry.username);
+  if (!entry.username) detailUsername.textContent = "—";
+  detailUrl.classList.toggle("muted", !entry.url);
 
   // Website link
   const url = (entry.url || "").trim();
-  detailUrl.textContent = url;
+  detailUrl.textContent = url || "—";
   if (url) {
     detailUrl.href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   } else {
@@ -580,7 +772,7 @@ function openModal(entry = null) {
   modalDeleteBtn.classList.toggle("hidden", !entry);
 
   fieldPassword.type = "password";
-  toggleFieldPasswordBtn.querySelector("span").textContent = "👁️";
+  toggleFieldPasswordBtn.innerHTML = icon("eye");
   updatePasswordStrength(fieldPassword.value);
 
   entryModal.classList.remove("hidden");
@@ -627,6 +819,7 @@ async function handleEntryFormSubmit(e) {
     closeModal();
     showToast(existing ? "Entry updated" : "Entry added", "success");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to save entry: " + err.message, "error");
   }
 }
@@ -649,6 +842,7 @@ async function deleteSelectedEntry() {
     render();
     showToast("Entry deleted", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to delete entry: " + err.message, "error");
   }
 }
@@ -692,6 +886,53 @@ async function copyUrl() {
   await copyToClipboard(entry.url, "Website");
 }
 
+// Keyboard shortcuts (KeePass-style):
+//   Cmd/Ctrl+B  copy the selected entry's username
+//   Cmd/Ctrl+C  copy the selected entry's password (normal text copy still
+//               works while typing in a field or when text is selected)
+//   Cmd/Ctrl+F  search · Cmd/Ctrl+N new entry · ↑/↓ move · Enter edit
+const IS_MAC = /mac/i.test(navigator.platform || navigator.userAgent);
+const MOD_LABEL = IS_MAC ? "⌘" : "Ctrl+";
+
+function isTypingTarget(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function handleCopyShortcut(e) {
+  if (!state.isUnlocked || !state.selectedEntryId) return false;
+  const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+  if (!mod || e.altKey || e.shiftKey) return false;
+  const key = e.key.toLowerCase();
+  if (key !== "b" && key !== "c") return false;
+  if (isTypingTarget(document.activeElement)) return false;
+  if (key === "c") {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return false;
+  }
+  const entry = currentEntry();
+  if (!entry) return false;
+  e.preventDefault();
+  if (key === "b") {
+    if (entry.username) copyUsername();
+    else showToast("This entry has no username", "info");
+  } else {
+    copyPasswordToClipboard();
+  }
+  resetAutoLock();
+  return true;
+}
+
+function applyShortcutHints() {
+  copyUsernameBtn.title = `Copy username (${MOD_LABEL}B)`;
+  copyPasswordBtn.title = `Copy password (${MOD_LABEL}C)`;
+  const hint = document.getElementById("shortcut-hint");
+  if (hint) {
+    hint.textContent = `${MOD_LABEL}B copy username · ${MOD_LABEL}C copy password`;
+  }
+}
+
 async function toggleFavorite() {
   const entry = currentEntry();
   if (!entry) return;
@@ -702,6 +943,7 @@ async function toggleFavorite() {
     renderDetail();
     showToast(entry.favorite ? "Added to favorites" : "Removed from favorites", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to update favorite: " + err.message, "error");
   }
 }
@@ -834,6 +1076,7 @@ function importVault() {
       render();
       showToast(`Imported ${imported.entries.length} entries`, "success");
     } catch (err) {
+      if (err.handled) return;
       showToast("Import failed: " + err.message, "error");
     }
   };
@@ -877,6 +1120,7 @@ modalDeleteBtn.addEventListener("click", async () => {
     render();
     showToast("Entry deleted", "info");
   } catch (err) {
+    if (err.handled) return;
     showToast("Failed to delete entry: " + err.message, "error");
   }
 });
@@ -900,7 +1144,7 @@ genPasswordBtn.addEventListener("click", () => {
   fieldPassword.value = pw;
   fieldPassword.type = "text";
   state.fieldPasswordVisible = true;
-  toggleFieldPasswordBtn.querySelector("span").textContent = "🙈";
+  toggleFieldPasswordBtn.innerHTML = icon("eyeOff");
   updatePasswordStrength(pw);
   showToast(`Generated a ${length}-character password`, "success");
 });
@@ -908,9 +1152,7 @@ genPasswordBtn.addEventListener("click", () => {
 toggleFieldPasswordBtn.addEventListener("click", () => {
   state.fieldPasswordVisible = !state.fieldPasswordVisible;
   fieldPassword.type = state.fieldPasswordVisible ? "text" : "password";
-  toggleFieldPasswordBtn.querySelector("span").textContent = state.fieldPasswordVisible
-    ? "🙈"
-    : "👁️";
+  toggleFieldPasswordBtn.innerHTML = icon(state.fieldPasswordVisible ? "eyeOff" : "eye");
 });
 
 fieldPassword.addEventListener("input", (e) => {
@@ -929,11 +1171,52 @@ editEntryBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (!choiceModal.classList.contains("hidden")) return;
+  if (!locationModal.classList.contains("hidden")) {
+    if (e.key === "Escape") closeLocationDialog();
+    return;
+  }
   if (!aboutModal.classList.contains("hidden")) {
     if (e.key === "Escape") closeAbout();
     return;
   }
+  if (!appearancePop.classList.contains("hidden") && e.key === "Escape") {
+    closeAppearance();
+    return;
+  }
   const modalOpen = !entryModal.classList.contains("hidden");
+  if (!modalOpen && handleCopyShortcut(e)) return;
+  if (!modalOpen && state.isUnlocked) {
+    const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      openModal();
+      return;
+    }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !isTypingTarget(e.target)) {
+      e.preventDefault();
+      moveSelection(e.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (e.key === "ArrowDown" && e.target === searchInput) {
+      e.preventDefault();
+      searchInput.blur();
+      moveSelection(1);
+      return;
+    }
+    if (e.key === "Enter" && !isTypingTarget(e.target) && state.selectedEntryId &&
+        !e.target.closest("button")) {
+      const entry = currentEntry();
+      if (entry) openModal(entry);
+      return;
+    }
+  }
   if (e.key === "Escape" && modalOpen) {
     closeModal();
     return;
@@ -950,17 +1233,275 @@ exportBtn.addEventListener("click", exportVault);
 importBtn.addEventListener("click", importVault);
 
 // ---------------------------------------------------------------
+// Choice dialog (small promise-based replacement for confirm())
+// ---------------------------------------------------------------
+
+const choiceModal = document.getElementById("choice-modal");
+
+function askChoice(title, message, buttons, { cancel = true } = {}) {
+  return new Promise((resolve) => {
+    document.getElementById("choice-title").textContent = title;
+    document.getElementById("choice-message").textContent = message;
+    const actions = document.getElementById("choice-actions");
+    actions.innerHTML = "";
+    const all = cancel ? [{ id: null, label: "Cancel" }, ...buttons] : buttons;
+    all.forEach((b) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn ${b.primary ? "btn-primary" : b.danger ? "btn-danger-ghost" : "btn-ghost"}`;
+      btn.textContent = b.label;
+      btn.addEventListener("click", () => {
+        choiceModal.classList.add("hidden");
+        resolve(b.id);
+      });
+      actions.appendChild(btn);
+    });
+    choiceModal.classList.remove("hidden");
+  });
+}
+
+// ---------------------------------------------------------------
+// Vault location dialog (desktop only)
+// ---------------------------------------------------------------
+
+const locationModal = document.getElementById("location-modal");
+const locationOptions = document.getElementById("location-options");
+const locationRevealBtn = document.getElementById("location-reveal");
+
+function deviceLabel() {
+  const p = (navigator.platform || "").toLowerCase();
+  if (p.includes("mac")) return "On this Mac";
+  if (p.includes("win")) return "On this PC";
+  return "On this device";
+}
+
+function locationName(loc) {
+  if (!loc || loc.mode !== "folder") return deviceLabel();
+  return loc.provider ? loc.provider : "Custom folder";
+}
+
+function renderVaultLocation() {
+  if (!desktopVault) {
+    document.querySelectorAll(".desktop-only").forEach((el) => el.classList.add("hidden"));
+    return;
+  }
+  document.querySelectorAll("[data-location-name]").forEach((el) => {
+    el.textContent = locationName(vaultLocation);
+  });
+  document.querySelectorAll("[data-location-path]").forEach((el) => {
+    el.textContent = vaultLocation.mode === "folder" ? vaultLocation.folder : "";
+    el.title = el.textContent;
+  });
+  locationRevealBtn.classList.toggle("hidden", vaultLocation.mode !== "folder");
+}
+
+function sameLocation(a, b) {
+  if (a.mode !== b.mode) return false;
+  return a.mode !== "folder" || a.folder === b.folder;
+}
+
+function optionButton({ title, detail, badge, active, onClick }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "location-option" + (active ? " active" : "");
+  const t = document.createElement("div");
+  t.className = "location-option-title";
+  t.textContent = title;
+  if (badge) {
+    const b = document.createElement("span");
+    b.className = "location-badge";
+    b.textContent = badge;
+    t.appendChild(b);
+  }
+  btn.appendChild(t);
+  if (detail) {
+    const d = document.createElement("div");
+    d.className = "location-option-detail";
+    d.textContent = detail;
+    btn.appendChild(d);
+  }
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+async function renderLocationOptions() {
+  locationOptions.innerHTML = "";
+  const local = { mode: "local" };
+  locationOptions.appendChild(
+    optionButton({
+      title: deviceLabel(),
+      detail: "Stored privately inside NexaPass on this computer.",
+      badge: vaultLocation.mode !== "folder" ? "Current" : "",
+      active: vaultLocation.mode !== "folder",
+      onClick: () => switchVaultLocation(local),
+    })
+  );
+
+  let detected = [];
+  try {
+    detected = await desktopVault.detectFolders();
+  } catch (err) {}
+  detected.forEach((c) => {
+    const target = { mode: "folder", folder: c.folder, provider: c.provider };
+    const current = sameLocation(vaultLocation, target);
+    locationOptions.appendChild(
+      optionButton({
+        title: c.provider,
+        detail: c.folder,
+        badge: current ? "Current" : c.hasVault ? "Vault found" : "",
+        active: current,
+        onClick: () => switchVaultLocation(target),
+      })
+    );
+  });
+
+  if (vaultLocation.mode === "folder" && !detected.some((c) => c.folder === vaultLocation.folder)) {
+    locationOptions.appendChild(
+      optionButton({
+        title: locationName(vaultLocation),
+        detail: vaultLocation.folder,
+        badge: "Current",
+        active: true,
+        onClick: () => {},
+      })
+    );
+  }
+
+  locationOptions.appendChild(
+    optionButton({
+      title: "Choose another folder…",
+      detail: detected.length
+        ? "Any folder, for example a shared or network drive."
+        : "No OneDrive, iCloud Drive, Google Drive or Dropbox folder was found. Pick any folder.",
+      onClick: async () => {
+        const picked = await desktopVault.chooseFolder();
+        if (picked) {
+          await switchVaultLocation({ mode: "folder", folder: picked.folder, provider: picked.provider });
+        }
+      },
+    })
+  );
+}
+
+async function openLocationDialog() {
+  if (!desktopVault) return;
+  await loadVaultLocation();
+  locationModal.classList.remove("hidden");
+  await renderLocationOptions();
+}
+
+function closeLocationDialog() {
+  locationModal.classList.add("hidden");
+}
+
+/** Read the ciphertext stored at a location without changing anything. */
+async function peekVault(loc) {
+  if (loc.mode === "folder") {
+    const result = await desktopVault.read(loc.folder);
+    if (result.error) throw new Error(result.error);
+    return result.data || null;
+  }
+  return (await readVaultFromDb()) || null;
+}
+
+async function putVault(loc, data) {
+  if (loc.mode === "folder") {
+    const result = await desktopVault.write({ folder: loc.folder, data, force: true });
+    if (result.error) throw new Error(result.error);
+    return;
+  }
+  await writeVaultToDb(data);
+}
+
+async function switchVaultLocation(target) {
+  if (sameLocation(vaultLocation, target)) return;
+  const targetName = target.mode === "folder" ? locationName(target) : deviceLabel().replace(/^On /, "");
+
+  try {
+    let source = null;
+    try {
+      source = await peekVault(vaultLocation);
+    } catch (err) {
+      source = null; // current location unreachable: nothing to move
+    }
+    const existing = await peekVault(target);
+    let keepsCurrentVault = true;
+
+    if (source && !existing) {
+      await putVault(target, source);
+      showToast(`Vault moved to ${targetName}`, "success");
+    } else if (source && existing && source !== existing) {
+      const choice = await askChoice(
+        "A vault is already there",
+        `${targetName} already has a NexaPass vault. You can switch to that vault ` +
+          "(it opens with its own master password, and your current vault is left " +
+          "where it is), or replace it with your current vault (the old one is kept " +
+          "as a backup file when it is in a folder).",
+        [
+          { id: "replace", label: "Replace with my vault", danger: true },
+          { id: "use", label: "Use that vault", primary: true },
+        ]
+      );
+      if (!choice) return;
+      if (choice === "replace") {
+        if (target.mode === "folder") await desktopVault.backup(target.folder);
+        await putVault(target, source);
+        showToast(`Vault moved to ${targetName}`, "success");
+      } else {
+        keepsCurrentVault = false;
+      }
+    } else if (!source && existing) {
+      keepsCurrentVault = false;
+    }
+
+    vaultLocation = await desktopVault.setLocation(
+      target.mode === "folder" ? { mode: "folder", folder: target.folder } : { mode: "local" }
+    );
+    vaultFileMtime = null;
+    renderVaultLocation();
+
+    if (state.isUnlocked && !keepsCurrentVault) {
+      await lockVault();
+      showToast(`Switched to the vault in ${targetName}. Unlock it with its master password.`, "info");
+    } else if (state.isUnlocked) {
+      await readStoredVault(); // remember the file's timestamp for conflict checks
+    } else if (!keepsCurrentVault || !source) {
+      showToast(`Vault location: ${targetName}`, "info");
+    }
+    await applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);
+    await renderLocationOptions();
+  } catch (err) {
+    showToast("Could not change vault location: " + err.message, "error");
+  }
+}
+
+document.querySelectorAll(".location-open").forEach((btn) => {
+  btn.addEventListener("click", openLocationDialog);
+});
+locationModal.querySelectorAll("[data-location-close]").forEach((el) => {
+  el.addEventListener("click", closeLocationDialog);
+});
+locationRevealBtn.addEventListener("click", () => desktopVault && desktopVault.reveal());
+
+// ---------------------------------------------------------------
 // Appearance (system / light / dark)
 // ---------------------------------------------------------------
 
 const THEME_KEY = "nexapass-theme";
+const ACCENT_KEY = "nexapass-accent";
 const THEME_ORDER = ["system", "light", "dark"];
-const THEME_LABELS = {
-  system: "◐ System",
-  light: "☀ Light",
-  dark: "☾ Dark",
-};
-const themeToggles = document.querySelectorAll(".theme-toggle");
+const THEME_ICONS = { system: "system", light: "sun", dark: "moon" };
+const ACCENTS = [
+  { id: "blue", name: "Classic blue", color: "#2563eb" },
+  { id: "sky", name: "Sky blue", color: "#0ea5e9" },
+  { id: "sea", name: "Sea green", color: "#2e8b75" },
+  { id: "olive", name: "Olive green", color: "#6b7d2a" },
+  { id: "mustard", name: "Mustard", color: "#c9971c" },
+  { id: "terracotta", name: "Terracotta", color: "#c2562f" },
+  { id: "plum", name: "Plum", color: "#8e44ad" },
+  { id: "graphite", name: "Graphite", color: "#5b6470" },
+];
 
 function getThemeMode() {
   try {
@@ -971,34 +1512,201 @@ function getThemeMode() {
   }
 }
 
+function getAccent() {
+  try {
+    const a = localStorage.getItem(ACCENT_KEY);
+    return ACCENTS.some((x) => x.id === a) ? a : "blue";
+  } catch (e) {
+    return "blue";
+  }
+}
+
 function applyTheme(mode) {
   if (mode === "light" || mode === "dark") {
     document.documentElement.dataset.theme = mode;
   } else {
     delete document.documentElement.dataset.theme;
   }
-  themeToggles.forEach((btn) => {
-    btn.textContent = THEME_LABELS[mode];
-    btn.title = `Appearance: ${mode} (click to change)`;
+  document.querySelectorAll(".appearance-open .ic").forEach((el) => {
+    el.innerHTML = icon(THEME_ICONS[mode]);
+  });
+  document.querySelectorAll("#mode-seg [data-mode]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === mode);
   });
   if (window.nexapass && window.nexapass.setTheme) {
     window.nexapass.setTheme(mode);
   }
 }
 
-themeToggles.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const current = getThemeMode();
-    const next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length];
+function applyAccent(id) {
+  document.documentElement.dataset.accent = id;
+  document.querySelectorAll("#accent-swatches .swatch").forEach((b) => {
+    b.classList.toggle("active", b.dataset.accent === id);
+    b.setAttribute("aria-checked", b.dataset.accent === id ? "true" : "false");
+  });
+}
+
+const appearancePop = document.getElementById("appearance-pop");
+const swatchWrap = document.getElementById("accent-swatches");
+ACCENTS.forEach((a) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "swatch";
+  b.dataset.accent = a.id;
+  b.title = a.name;
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", a.name);
+  b.style.setProperty("--sw", a.color);
+  b.addEventListener("click", () => {
     try {
-      localStorage.setItem(THEME_KEY, next);
+      localStorage.setItem(ACCENT_KEY, a.id);
     } catch (e) {}
-    applyTheme(next);
-    showToast(`Appearance: ${next === "system" ? "follow system" : next}`, "info");
+    applyAccent(a.id);
+  });
+  swatchWrap.appendChild(b);
+});
+
+document.querySelectorAll("#mode-seg [data-mode]").forEach((b) => {
+  b.addEventListener("click", () => {
+    try {
+      localStorage.setItem(THEME_KEY, b.dataset.mode);
+    } catch (e) {}
+    applyTheme(b.dataset.mode);
   });
 });
 
+function openAppearance(anchor) {
+  const r = anchor.getBoundingClientRect();
+  appearancePop.classList.remove("hidden");
+  const w = appearancePop.offsetWidth;
+  appearancePop.style.top = `${r.bottom + 8}px`;
+  appearancePop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w))}px`;
+}
+
+function closeAppearance() {
+  appearancePop.classList.add("hidden");
+}
+
+document.querySelectorAll(".appearance-open").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (appearancePop.classList.contains("hidden")) openAppearance(btn);
+    else closeAppearance();
+  });
+});
+document.addEventListener("mousedown", (e) => {
+  if (!appearancePop.classList.contains("hidden") && !appearancePop.contains(e.target) &&
+      !e.target.closest(".appearance-open")) {
+    closeAppearance();
+  }
+});
+window.addEventListener("resize", closeAppearance);
+
 applyTheme(getThemeMode());
+applyAccent(getAccent());
+
+// ---------------------------------------------------------------
+// Resizable columns (sidebar and entries list)
+// ---------------------------------------------------------------
+
+const LAYOUT_KEY = "nexapass-layout";
+const LAYOUT_DEFAULTS = { sidebar: 230, list: 520 };
+const LAYOUT_LIMITS = { sidebar: [170, 380], list: [280, 1400] };
+const DETAIL_MIN = 320;
+const appBody = document.querySelector(".app-body");
+
+function loadLayout() {
+  try {
+    return { ...LAYOUT_DEFAULTS, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}") };
+  } catch (e) {
+    return { ...LAYOUT_DEFAULTS };
+  }
+}
+
+let layout = loadLayout();
+
+function clampLayout() {
+  const total = appBody.clientWidth || window.innerWidth;
+  const [smin, smax] = LAYOUT_LIMITS.sidebar;
+  layout.sidebar = Math.round(Math.min(smax, Math.max(smin, layout.sidebar)));
+  const [lmin, lmax] = LAYOUT_LIMITS.list;
+  const room = total - layout.sidebar - DETAIL_MIN - 12;
+  layout.list = Math.round(Math.min(lmax, Math.max(lmin, Math.min(layout.list, room))));
+}
+
+function applyLayout() {
+  clampLayout();
+  appBody.style.setProperty("--sidebar-width", `${layout.sidebar}px`);
+  appBody.style.setProperty("--list-width", `${layout.list}px`);
+  document.querySelectorAll(".resizer").forEach((r) => {
+    r.setAttribute("aria-valuenow", String(layout[r.dataset.resize]));
+  });
+}
+
+function saveLayout() {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch (e) {}
+}
+
+document.querySelectorAll(".resizer").forEach((handle) => {
+  const key = handle.dataset.resize;
+  handle.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = layout[key];
+    document.body.classList.add("resizing");
+    handle.classList.add("active");
+    const move = (ev) => {
+      layout[key] = startW + (ev.clientX - startX);
+      applyLayout();
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.classList.remove("resizing");
+      handle.classList.remove("active");
+      saveLayout();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+  handle.addEventListener("dblclick", () => {
+    layout[key] = LAYOUT_DEFAULTS[key];
+    applyLayout();
+    saveLayout();
+  });
+  handle.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    layout[key] += (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 40 : 10);
+    applyLayout();
+    saveLayout();
+  });
+});
+
+window.addEventListener("resize", applyLayout);
+applyLayout();
+
+// ---------------------------------------------------------------
+// Sorting and keyboard navigation in the entries table
+// ---------------------------------------------------------------
+
+document.querySelectorAll("#entries-header [data-sort]").forEach((col) => {
+  col.addEventListener("click", () => {
+    const key = col.dataset.sort;
+    sortState = { key, dir: sortState.key === key ? -sortState.dir : key === "updatedAt" ? -1 : 1 };
+    try {
+      localStorage.setItem("nexapass-sort", JSON.stringify(sortState));
+    } catch (e) {}
+    renderEntries();
+  });
+});
+
+document.getElementById("search-kbd").textContent = `${MOD_LABEL}F`;
 
 // ---------------------------------------------------------------
 // About dialog
@@ -1074,4 +1782,5 @@ if (window.nexapass && window.nexapass.onShowAbout) {
 // Init
 // ---------------------------------------------------------------
 
-checkVaultExists();
+applyShortcutHints();
+loadVaultLocation().then(checkVaultExists);
