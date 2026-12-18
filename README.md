@@ -11,10 +11,10 @@ Prebuilt installers for Windows and macOS are attached to
 
 | Platform | File |
 |----------|------|
-| Windows (installer) | `NexaPass-1.2.0-win-x64-setup.exe` |
-| Windows (portable) | `NexaPass-1.2.0-win-x64-portable.exe` |
-| macOS (Apple Silicon) | `NexaPass-1.2.0-mac-arm64.dmg` |
-| macOS (Intel) | `NexaPass-1.2.0-mac-x64.dmg` |
+| Windows (installer) | `NexaPass-1.3.0-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.3.0-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.3.0-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.3.0-mac-x64.dmg` |
 
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
@@ -41,8 +41,14 @@ or Gatekeeper (macOS) — see [Code signing](#code-signing).
   length selector and strength meter
 - Auto-lock after 5 minutes of inactivity; manual lock
 - JSON export / import for encrypted-vault backups and moving between devices
-- Light and dark appearance: follows the system by default, with a
-  System / Light / Dark toggle in the toolbar
+- KeePass-style main window: group sidebar with counts, a sortable entry table
+  (Title, Username, Website, Modified) and a details pane. Drag the dividers to
+  resize the sidebar and entry list (double-click a divider to reset)
+- Light and dark appearance (follows the system by default) and color themes:
+  classic blue, sky blue, sea green, olive green, mustard, terracotta, plum and
+  graphite — choose them from **Theme** in the toolbar
+- Keyboard: ⌘/Ctrl+F search, ⌘/Ctrl+N new entry, ↑/↓ move through entries,
+  Enter to edit
 - About dialog (toolbar, or *NexaPass → About NexaPass* on macOS / *Help →
   About NexaPass* on Windows) with version info you can copy for bug reports
 - Same codebase runs as a desktop app (Electron) and directly in a browser
@@ -174,7 +180,8 @@ main.js              Electron main process (window, menu, nexapass:// protocol)
 preload.js           Minimal bridge: version info, About menu, theme, vault file
 vault-storage.js     Main-process storage of the vault file in a chosen folder
 index.html           App UI (incl. About dialog)
-theme.js             Applies the saved light/dark choice before first paint
+theme.js             Applies the saved light/dark and color choice before first paint
+icons.js             Inline SVG icon set
 style.css            Styles
 app.js               Client-side logic (Web Crypto, IndexedDB, UI)
 assets/logo.png      In-app logo

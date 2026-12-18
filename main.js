@@ -43,6 +43,7 @@ const MIME_TYPES = {
   "style.css": "text/css; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
   "theme.js": "text/javascript; charset=utf-8",
+  "icons.js": "text/javascript; charset=utf-8",
   "assets/logo.png": "image/png",
 };
 
@@ -138,10 +139,10 @@ function registerDownloadHandler() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 760,
-    minWidth: 900,
-    minHeight: 560,
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 600,
     title: "NexaPass",
     backgroundColor: themeBackground(),
     icon: path.join(__dirname, "assets", "logo.png"),
