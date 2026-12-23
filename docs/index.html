@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexaPass: free offline password manager</title>
+<meta name="description" content="NexaPass is a free, open source password manager for macOS and Windows. Your passwords stay in one encrypted vault on your computer, with no account and no server.">
+<link rel="canonical" href="https://atifrather001.github.io/NexaPass/">
+<link rel="icon" href="favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NexaPass: free offline password manager">
+<meta property="og:description" content="Your passwords stay in one encrypted vault on your computer, with no account and no server.">
+<meta property="og:url" content="https://atifrather001.github.io/NexaPass/">
+<meta property="og:image" content="https://atifrather001.github.io/NexaPass/screens/app.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NexaPass","description":"NexaPass is a free, open source password manager for macOS and Windows.","url":"https://atifrather001.github.io/NexaPass/","image":"https://atifrather001.github.io/NexaPass/icon.png","screenshot":"https://atifrather001.github.io/NexaPass/screens/app.png","applicationCategory":"SecurityApplication","operatingSystem":"macOS, Windows","downloadUrl":"https://github.com/atifrather001/NexaPass/releases/latest","license":"https://github.com/atifrather001/NexaPass/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"NexaSecure Cloud and AI"}}
+</script>
+<style>
+@font-face{font-family:Barlow Condensed;font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2);font-display:swap}
+@font-face{font-family:Montserrat;font-weight:400;src:url(fonts/montserrat-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:Montserrat;font-weight:600;src:url(fonts/montserrat-latin-600-normal.woff2);font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14181e);--soft:light-dark(#eef4fb,#18202b);--ink:light-dark(#1f242b,#eef1f4);--mute:light-dark(#56606b,#a9b3bd);--line:light-dark(#d2deec,#343c46);--link:light-dark(#1a56ad,#8ec1ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Montserrat,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,5.4vw,64px)}h2{font-size:clamp(30px,3.6vw,42px)}h3{font-size:24px}
+p{margin:0}a{color:var(--link)}img{max-width:100%;height:auto;display:block}
+a:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+header,section,footer{padding:clamp(32px,5vw,72px) max(5vw,16px,calc((100vw - 1200px)/2))}
+.top{display:flex;align-items:center;gap:12px;padding-block:16px;font-weight:600}
+.top a{margin-left:auto}
+.hero{background:var(--soft);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero p{margin-top:18px;font-size:18px;color:var(--mute);max-width:34em}
+.hero img{border-radius:12px;box-shadow:0 18px 50px rgb(16 24 34/.22)}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{background:#1d5fbf;color:#fff;text-decoration:none;font-weight:600;padding:13px 20px;border-radius:10px}
+.btn:hover{filter:brightness(.88)}
+.hero .small{font-size:14px}
+.list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 40px;margin-top:32px}
+.list p,.how p{margin-top:8px;color:var(--mute)}
+.files{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid var(--line)}
+.files li{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
+.files a{font-weight:600;padding:8px 0}.files span{color:var(--mute)}
+.alt{background:var(--soft)}
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 48px;margin-top:28px}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:860px){.hero,.how{grid-template-columns:minmax(0,1fr)}.list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.list{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="top"><img src="icon.png" width="36" height="36" alt="">NexaPass<a href="https://github.com/atifrather001/NexaPass">Source on GitHub</a></header>
+<main>
+<section class="hero">
+<div>
+<h1>NexaPass, a free offline password manager for Mac and Windows</h1>
+<p>Keep your passwords in one encrypted vault on your own computer. It's open source, works offline and needs no account.</p>
+<div class="go">
+<a class="btn" data-file="-mac-arm64.dmg" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-mac-arm64.dmg">Download for Mac</a>
+<a class="btn" data-file="-setup.exe" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-win-x64-setup.exe">Download for Windows</a>
+</div>
+<p class="small">Version <span id="ver">1.3.0</span>. The Mac button is for Apple silicon. <a href="#download">Intel Mac and portable Windows versions</a></p>
+</div>
+<img src="screens/app.png" width="1800" height="1125" alt="NexaPass with a list of sample entries and one entry open, its password hidden">
+</section>
+<section>
+<h2>What you can do with it</h2>
+<div class="list">
+<div><h3>Encrypted vault</h3><p>AES-256-GCM encryption, unlocked by a master password that is never saved.</p></div>
+<div><h3>Password generator</h3><p>Make strong random passwords and see how strong each one is.</p></div>
+<div><h3>Quick copy</h3><p>Copy a username or password with one click or a shortcut. The clipboard clears after 30 seconds.</p></div>
+<div><h3>Auto-lock</h3><p>The vault locks after 5 minutes without activity, or whenever you choose.</p></div>
+<div><h3>Your choice of folder</h3><p>Keep the encrypted vault on one computer, or in a OneDrive, iCloud Drive, Google Drive, Dropbox or Proton Drive folder.</p></div>
+<div><h3>Easy to scan</h3><p>Categories, favorites, search and sortable columns, in light or dark mode.</p></div>
+</div>
+</section>
+<section class="alt" id="download">
+<h2>Download</h2>
+<ul class="files">
+<li><a data-file="-mac-arm64.dmg" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-mac-arm64.dmg">Mac with Apple silicon</a><span>.dmg</span></li>
+<li><a data-file="-mac-x64.dmg" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-mac-x64.dmg">Mac with an Intel chip</a><span>.dmg</span></li>
+<li><a data-file="-setup.exe" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-win-x64-setup.exe">Windows installer</a><span>64-bit, .exe</span></li>
+<li><a data-file="-portable.exe" href="https://github.com/atifrather001/NexaPass/releases/download/v1.3.0/NexaPass-1.3.0-win-x64-portable.exe">Windows portable</a><span>Runs without installing, .exe</span></li>
+</ul>
+</section>
+<section>
+<h2>Opening it the first time</h2>
+<div class="how">
+<div><h3>On a Mac</h3><p>NexaPass isn't notarized by Apple yet, so macOS blocks the first launch. Open System Settings, then Privacy &amp; Security, scroll down and click Open Anyway.</p></div>
+<div><h3>On Windows</h3><p>The installer isn't code-signed yet, so SmartScreen may say "Windows protected your PC". Click More info, then Run anyway.</p></div>
+<div><h3>Before you start</h3><p>There is no way to recover a forgotten master password. The Export button saves your entries unencrypted, so delete that file once you've used it.</p></div>
+</div>
+</section>
+</main>
+<footer>© 2026 NexaSecure Cloud and AI. Released under the <a href="https://github.com/atifrather001/NexaPass/blob/main/LICENSE">MIT License</a>. <a href="https://github.com/atifrather001/NexaPass/issues">Report a problem</a></footer>
+<script>
+// Point the buttons at the newest release. The links above work without this.
+fetch("https://api.github.com/repos/atifrather001/NexaPass/releases/latest").then(r=>r.ok?r.json():null).then(rel=>{
+  if(!rel)return;
+  const links=[...document.querySelectorAll("a[data-file]")];
+  const urls=links.map(a=>rel.assets.find(f=>f.name.endsWith(a.dataset.file))?.browser_download_url);
+  if(urls.some(u=>!u))return; // release without every installer: keep the known-good links
+  links.forEach((a,i)=>{a.href=urls[i]});
+  document.getElementById("ver").textContent=rel.tag_name.replace(/^v/,"");
+}).catch(()=>{});
+</script>
+</body>
+</html>
