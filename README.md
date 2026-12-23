@@ -1,6 +1,10 @@
 # NexaPass
 
-A cross-platform, offline password manager in the spirit of KeePass — for
+**[Download NexaPass](https://atifrather001.github.io/NexaPass/)**
+
+![NexaPass](docs/screens/app.png)
+
+A free, open source, offline password manager in the spirit of KeePass, for
 **Windows**, **macOS**, and the **browser**. Your vault is encrypted with
 AES-256-GCM and stored only on your own machine.
 
