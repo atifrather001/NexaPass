@@ -32,21 +32,21 @@ async function sha256(file) {
 
 class UpdateError extends Error {}
 
-// What the button and the line beside it say, shown as they are.
+// What the button, the line beside it and the update window's title say.
 function describe(s, app, platform) {
   const mb = (n) => Math.round((n || 0) / 1e6);
   switch (s.status) {
-    case "checking": return { text: "Checking for updates…", button: "Cancel", action: "cancel" };
-    case "current": return { text: `${app} ${s.current} is the newest version.`, button: "Check for Updates", action: "run" };
-    case "downloading": return { text: `Downloading ${app} ${s.version}: ${mb(s.received)} of ${mb(s.total)} MB`, button: "Cancel", action: "cancel" };
+    case "checking": return { title: "Checking for updates…", text: "Checking for updates…", button: "Cancel", action: "cancel" };
+    case "current": return { title: "You're up to date", text: `${app} ${s.current} is the newest version.`, button: "Check for Updates", action: "run" };
+    case "downloading": return { title: "A new version is available", text: `Downloading ${app} ${s.version}: ${mb(s.received)} of ${mb(s.total)} MB`, button: "Cancel", action: "cancel" };
     case "ready": {
       const how = !s.opened ? `It's in your Downloads folder. Quit ${app}, then open it from there.`
         : platform === "darwin" ? `Quit ${app}, then drag the new one into Applications and choose Replace.`
         : `Quit ${app}, then follow the installer.`;
-      return { text: `${app} ${s.version} is downloaded. ${how}`, button: `Quit ${app}`, action: "quit" };
+      return { title: `${app} ${s.version} is ready to install`, text: `${app} ${s.version} is downloaded. ${how}`, button: `Quit ${app}`, action: "quit" };
     }
-    case "error": return { text: s.error, button: "Try Again", action: "run" };
-    default: return { text: "", button: "Check for Updates", action: "run" };
+    case "error": return { title: "The update didn't finish", text: s.error, button: "Try Again", action: "run" };
+    default: return { title: "Check for Updates", text: "", button: "Check for Updates", action: "run" };
   }
 }
 
@@ -55,7 +55,7 @@ function describe(s, app, platform) {
  *         installerName(version) -> the release file for this computer,
  *         portable (Windows portable .exe), downloadsDir(), fetch,
  *         openPath(file) -> error string or "", reveal(file), onState(state) }
- * state: { status, current, text, button, action, ... } where status is
+ * state: { status, current, title, text, button, action, ... } where status is
  * idle | checking | current | downloading | ready | error
  */
 function createUpdater(opts) {

@@ -55,7 +55,7 @@ test("release file names match electron-builder's", () => {
     made(build.mac.artifactName, "arm64", "dmg"), made(build.mac.artifactName, "x64", "dmg"),
     made(build.nsis.artifactName, "x64", "exe"), made(build.portable.artifactName, "x64", "exe"),
   ]);
-  for (const file of ["updates.js", "installers.js"]) assert(build.files.includes(file));
+  for (const file of ["updates.js", "updates.html", "updatesPreload.js", "installers.js"]) assert(build.files.includes(file));
 });
 
 test("check for updates", async () => {
