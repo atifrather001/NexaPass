@@ -239,7 +239,19 @@ function writeVaultToDb(ciphertextBase64) {
 
 const desktopVault = (window.nexapass && window.nexapass.vault) || null;
 let vaultLocation = { mode: "local" };
-let vaultFileMtime = null; // mtime of the vault file when we last read/wrote it
+
+// What this session last read from or wrote to the vault file. Replaced on
+// every unlock, so work still in flight for an old session cannot touch it.
+let sync = newSync(null, []);
+
+function newSync(stored, entries) {
+  return {
+    folder: vaultLocation.mode === "folder" ? vaultLocation.folder : null,
+    mtimeMs: stored ? stored.mtimeMs : null,
+    data: stored ? stored.data : null,
+    base: structuredClone(entries), // entries as they are in the file
+  };
+}
 
 async function loadVaultLocation() {
   if (desktopVault) {
@@ -252,34 +264,37 @@ async function loadVaultLocation() {
   renderVaultLocation();
 }
 
-/** Returns the stored ciphertext for the current location, or undefined. */
+/** Returns { data, mtimeMs } for the current location, or null if no vault. */
 async function readStoredVault() {
   if (vaultLocation.mode === "folder") {
-    const result = await desktopVault.read();
+    const result = await desktopVault.read(vaultLocation.folder);
     if (result.error) throw new Error(result.error);
-    vaultFileMtime = result.data ? result.mtimeMs : null;
-    return result.data || undefined;
+    return result.data ? { data: result.data, mtimeMs: result.mtimeMs } : null;
   }
-  return readVaultFromDb();
+  const data = await readVaultFromDb();
+  return data ? { data, mtimeMs: null } : null;
 }
 
-async function writeStoredVault(ciphertextBase64, { force = false } = {}) {
-  if (vaultLocation.mode === "folder") {
+/** Store the ciphertext. Throws an error with `.conflict` if the file changed. */
+async function writeStoredVault(target, data, { force = false } = {}) {
+  if (target.folder) {
     const result = await desktopVault.write({
-      data: ciphertextBase64,
-      expectedMtime: vaultFileMtime,
+      folder: target.folder,
+      data,
+      expectedMtime: target.mtimeMs,
       force,
     });
     if (result.error) throw new Error(result.error);
     if (result.conflict) {
-      const err = new Error("The vault file was changed on another device.");
+      const err = new Error("The vault file was changed on another computer.");
       err.conflict = true;
       throw err;
     }
-    vaultFileMtime = result.mtimeMs;
-    return;
+    target.mtimeMs = result.mtimeMs;
+  } else {
+    await writeVaultToDb(data);
   }
-  return writeVaultToDb(ciphertextBase64);
+  target.data = data;
 }
 
 // ---------------------------------------------------------------
@@ -359,6 +374,16 @@ async function decryptVault(ciphertextBase64, password) {
 // Vault flow
 // ---------------------------------------------------------------
 
+/** On a computer without a vault yet, look for one in the synced folders. */
+async function findCloudVault() {
+  if (!desktopVault || vaultLocation.mode === "folder") return null;
+  try {
+    return (await desktopVault.detectFolders()).find((c) => c.hasVault) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
 async function checkVaultExists() {
   try {
     const stored = await readStoredVault();
@@ -367,8 +392,11 @@ async function checkVaultExists() {
       vaultHint.textContent = "Existing vault found — enter your master password.";
       unlockBtn.textContent = "Unlock Vault";
     } else {
-      vaultHint.textContent =
-        "No vault found yet — choose a master password to create a new vault.";
+      const found = await findCloudVault();
+      vaultHint.textContent = found
+        ? `A NexaPass vault was found in ${found.provider}. To open it, choose Change below. ` +
+          "Or choose a master password to create a separate new vault."
+        : "No vault found yet — choose a master password to create a new vault.";
       unlockBtn.textContent = "Create Vault";
     }
   } catch (err) {
@@ -387,6 +415,7 @@ async function attemptUnlock() {
     return;
   }
 
+  const idleLabel = unlockBtn.textContent;
   unlockBtn.disabled = true;
   unlockBtn.textContent = "Unlocking…";
 
@@ -398,12 +427,19 @@ async function attemptUnlock() {
       // First-time setup: create an empty vault with this password.
       vault = { version: 1, entries: [] };
       const encrypted = await encryptVault(JSON.stringify(vault), password);
-      await writeStoredVault(encrypted);
+      sync = newSync(null, []);
+      try {
+        await writeStoredVault(sync, encrypted);
+      } catch (err) {
+        if (!err.conflict) throw err;
+        await checkVaultExists();
+        throw new Error("A vault just arrived in this folder. Enter its master password to open it.");
+      }
       state.vaultExists = true;
     } else {
       let plaintext;
       try {
-        plaintext = await decryptVault(stored, password);
+        plaintext = await decryptVault(stored.data, password);
       } catch (err) {
         throw new Error("Invalid master password");
       }
@@ -415,6 +451,8 @@ async function attemptUnlock() {
       if (!vault || !Array.isArray(vault.entries)) {
         throw new Error("Vault data is corrupted");
       }
+      sync = newSync(stored, vault.entries);
+      state.vaultExists = true;
     }
 
     state.masterPassword = password;
@@ -433,7 +471,7 @@ async function attemptUnlock() {
     masterPasswordInput.focus();
   } finally {
     unlockBtn.disabled = false;
-    unlockBtn.textContent = state.vaultExists ? "Unlock Vault" : "Create Vault";
+    unlockBtn.textContent = state.vaultExists ? "Unlock Vault" : idleLabel;
   }
 }
 
@@ -460,42 +498,173 @@ async function lockVault() {
   showToast("Vault locked", "info");
 }
 
-async function saveVault() {
-  if (!state.isUnlocked || !state.masterPassword) return;
-  const encrypted = await encryptVault(
-    JSON.stringify(state.vault),
-    state.masterPassword
-  );
+// Saves and refreshes run one at a time, in order.
+let syncQueue = Promise.resolve();
+let syncPending = 0;
+
+function enqueueSync(job) {
+  syncPending++;
+  const run = syncQueue.then(job).finally(() => syncPending--);
+  syncQueue = run.catch(() => {});
+  return run;
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Read the shared file, waiting out a sync client that is still writing it. */
+async function readSharedVault(folder, attempts) {
+  for (let i = 1; ; i++) {
+    const result = await desktopVault.read(folder);
+    if (!result.error) return result.data ? result : null;
+    if (i >= attempts) throw new Error(result.error);
+    await pause(600);
+  }
+}
+
+/**
+ * Bring changes made on another computer into `session.vault`.
+ * Returns true if the entries shown here changed.
+ */
+async function pullSharedVault(session, { attempts = 1, canApply = () => true } = {}) {
+  const { vault, password, sync: target } = session;
+  const stored = await readSharedVault(target.folder, attempts);
+  if (!stored) {
+    target.mtimeMs = null;
+    return false;
+  }
+  if (stored.data === target.data) {
+    target.mtimeMs = stored.mtimeMs; // only the timestamp moved
+    return false;
+  }
+
+  let remote = null;
   try {
-    await writeStoredVault(encrypted);
+    remote = JSON.parse(await decryptVault(stored.data, password));
   } catch (err) {
-    if (!err.conflict) throw err;
+    // another master password
+  }
+  const readable = !!remote && Array.isArray(remote.entries);
+  if (!canApply()) return false;
+
+  let base = target.base;
+  if (!readable || NPMerge.looksReplaced(base, remote.entries)) {
     const choice = await askChoice(
-      "Vault changed on another device",
-      "Your vault file was updated from another computer after you unlocked it here. " +
-        "You can keep this computer's version (the other version is saved as a backup " +
-        "file next to it), or lock and reload the latest version (the change you just " +
-        "made here is not saved).",
+      "Vault file was replaced",
+      "The shared vault file was replaced by a different vault" +
+        (readable ? " that has none of your entries" : " with another master password") +
+        ". Your entries are still open here. You can put them back in the shared file " +
+        "(the other vault is kept as a backup file next to it), or lock and open the other vault.",
       [
-        { id: "reload", label: "Lock and reload" },
-        { id: "overwrite", label: "Keep this version", primary: true },
+        { id: "open", label: "Open the other vault" },
+        { id: "restore", label: "Put my entries back", primary: true },
       ],
       { cancel: false }
     );
-    if (choice === "overwrite") {
-      await desktopVault.backup(vaultLocation.folder);
-      await writeStoredVault(encrypted, { force: true });
-    } else {
-      await lockVault();
-      await applyShortcutHints();
-loadVaultLocation().then(checkVaultExists);
-      showToast("Vault locked. Unlock it to load the latest version.", "info");
-      const reloadErr = new Error("Locked to reload the latest vault");
-      reloadErr.handled = true;
-      throw reloadErr;
+    if (choice === "open") {
+      if (state.vault === vault) await lockVault();
+      const err = new Error("Locked to open the other vault");
+      err.handled = true;
+      throw err;
+    }
+    const backup = await desktopVault.backup(target.folder);
+    if (backup.error) throw new Error(backup.error);
+    session.restore = true;
+    base = [];
+    if (!readable) remote = { entries: [] };
+  }
+
+  const merged = NPMerge.mergeEntries(base, vault.entries, remote.entries, generateId);
+  const changed = !NPMerge.sameEntries(merged, vault.entries);
+  vault.entries = merged;
+  target.base = structuredClone(remote.entries);
+  target.data = stored.data;
+  target.mtimeMs = stored.mtimeMs;
+  return changed;
+}
+
+async function pushVault(session) {
+  const { vault, password, sync: target } = session;
+  for (let attempt = 1; ; attempt++) {
+    const entries = structuredClone(vault.entries);
+    const encrypted = await encryptVault(JSON.stringify({ ...vault, entries }), password);
+    try {
+      await writeStoredVault(target, encrypted);
+      target.base = entries;
+      return;
+    } catch (err) {
+      if (!err.conflict || attempt >= 5) throw err;
+      await pullSharedVault(session, { attempts: 5 });
     }
   }
+}
+
+function currentSession() {
+  return { vault: state.vault, password: state.masterPassword, sync };
+}
+
+async function saveVault() {
+  if (!state.isUnlocked || !state.masterPassword) return;
+  const session = currentSession();
+  await enqueueSync(() => pushVault(session));
   resetAutoLock();
+}
+
+// ---------------------------------------------------------------
+// Live updates from other computers
+// ---------------------------------------------------------------
+
+const SYNC_POLL_MS = 2000;
+
+async function checkForRemoteChanges() {
+  if (!desktopVault || vaultLocation.mode !== "folder" || syncPending) return;
+
+  if (!state.isUnlocked) {
+    if (unlockBtn.disabled) return;
+    const { mtimeMs } = await desktopVault.stat();
+    if (!state.isUnlocked && !unlockBtn.disabled && (mtimeMs != null) !== state.vaultExists) {
+      await checkVaultExists();
+    }
+    return;
+  }
+
+  // Leave the list alone while an entry is being edited; saving it merges.
+  const session = currentSession();
+  const canApply = () =>
+    state.isUnlocked && state.vault === session.vault && entryModal.classList.contains("hidden");
+  if (!canApply()) return;
+
+  await enqueueSync(async () => {
+    const { mtimeMs } = await desktopVault.stat();
+    if (mtimeMs == null || mtimeMs === session.sync.mtimeMs || !canApply()) return;
+    const changed = await pullSharedVault(session, { canApply });
+    if (session.restore) await pushVault(session);
+    if (!changed || state.vault !== session.vault) return;
+    if (!currentEntry()) state.selectedEntryId = null;
+    const scroll = entriesContainer.scrollTop;
+    render();
+    entriesContainer.scrollTop = scroll;
+    showToast("Updated with changes from another computer", "info");
+  });
+}
+
+let remoteCheckRunning = false;
+
+async function pollRemoteChanges() {
+  if (remoteCheckRunning) return;
+  remoteCheckRunning = true;
+  try {
+    await checkForRemoteChanges();
+  } catch (err) {
+    // Usually a half-synced file: the next check tries again.
+    if (!err.handled) console.warn("Could not refresh the vault:", err.message);
+  } finally {
+    remoteCheckRunning = false;
+  }
+}
+
+if (desktopVault) {
+  setInterval(pollRemoteChanges, SYNC_POLL_MS);
+  window.addEventListener("focus", pollRemoteChanges);
 }
 
 // ---------------------------------------------------------------
@@ -809,6 +978,7 @@ async function handleEntryFormSubmit(e) {
     state.vault.entries[idx] = entry;
   } else {
     state.vault.entries.push(entry);
+    entryIdInput.value = id; // if saving fails, a retry updates this entry
   }
 
   try {
@@ -1406,8 +1576,10 @@ async function peekVault(loc) {
 
 async function putVault(loc, data) {
   if (loc.mode === "folder") {
-    const result = await desktopVault.write({ folder: loc.folder, data, force: true });
+    // Never forced: an existing vault in the folder is not replaced.
+    const result = await desktopVault.write({ folder: loc.folder, data });
     if (result.error) throw new Error(result.error);
+    if (result.conflict) throw new Error("that folder already has a vault. Choose it again to open it.");
     return;
   }
   await writeVaultToDb(data);
@@ -1431,20 +1603,23 @@ async function switchVaultLocation(target) {
       await putVault(target, source);
       showToast(`Vault moved to ${targetName}`, "success");
     } else if (source && existing && source !== existing) {
+      // A vault in a folder may be shared with other computers, so it can only
+      // be opened, never replaced.
+      const buttons = [{ id: "use", label: "Open that vault", primary: true }];
+      if (target.mode !== "folder") {
+        buttons.unshift({ id: "replace", label: "Replace with my vault", danger: true });
+      }
       const choice = await askChoice(
         "A vault is already there",
-        `${targetName} already has a NexaPass vault. You can switch to that vault ` +
-          "(it opens with its own master password, and your current vault is left " +
-          "where it is), or replace it with your current vault (the old one is kept " +
-          "as a backup file when it is in a folder).",
-        [
-          { id: "replace", label: "Replace with my vault", danger: true },
-          { id: "use", label: "Use that vault", primary: true },
-        ]
+        target.mode === "folder"
+          ? `${targetName} already has a NexaPass vault. NexaPass will open it with its own ` +
+              "master password. Nothing in it is changed, and your current vault stays where it is."
+          : "This computer already has its own NexaPass vault. You can open it with its own master " +
+              "password, or replace it with a copy of your current vault.",
+        buttons
       );
       if (!choice) return;
       if (choice === "replace") {
-        if (target.mode === "folder") await desktopVault.backup(target.folder);
         await putVault(target, source);
         showToast(`Vault moved to ${targetName}`, "success");
       } else {
@@ -1457,19 +1632,23 @@ async function switchVaultLocation(target) {
     vaultLocation = await desktopVault.setLocation(
       target.mode === "folder" ? { mode: "folder", folder: target.folder } : { mode: "local" }
     );
-    vaultFileMtime = null;
     renderVaultLocation();
 
     if (state.isUnlocked && !keepsCurrentVault) {
       await lockVault();
       showToast(`Switched to the vault in ${targetName}. Unlock it with its master password.`, "info");
     } else if (state.isUnlocked) {
-      await readStoredVault(); // remember the file's timestamp for conflict checks
+      // Reload from the new place, so what is shown matches what is stored.
+      const stored = await readStoredVault();
+      const { entries } = JSON.parse(await decryptVault(stored.data, state.masterPassword));
+      state.vault.entries = entries;
+      sync = newSync(stored, entries);
+      if (!currentEntry()) state.selectedEntryId = null;
+      render();
     } else if (!keepsCurrentVault || !source) {
       showToast(`Vault location: ${targetName}`, "info");
     }
-    await applyShortcutHints();
-loadVaultLocation().then(checkVaultExists);
+    await checkVaultExists();
     await renderLocationOptions();
   } catch (err) {
     showToast("Could not change vault location: " + err.message, "error");

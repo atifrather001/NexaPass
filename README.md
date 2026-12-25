@@ -15,10 +15,10 @@ Prebuilt installers for Windows and macOS are attached to
 
 | Platform | File |
 |----------|------|
-| Windows (installer) | `NexaPass-1.3.0-win-x64-setup.exe` |
-| Windows (portable) | `NexaPass-1.3.0-win-x64-portable.exe` |
-| macOS (Apple Silicon) | `NexaPass-1.3.0-mac-arm64.dmg` |
-| macOS (Intel) | `NexaPass-1.3.0-mac-x64.dmg` |
+| Windows (installer) | `NexaPass-1.4.0-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.4.0-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.4.0-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.4.0-mac-x64.dmg` |
 
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
@@ -37,10 +37,12 @@ or Gatekeeper (macOS) — see [Code signing](#code-signing).
 - **Vault location** (desktop app): keep the vault on this device, or as one
   encrypted `NexaPass.vault` file in a folder synced by OneDrive, iCloud Drive,
   Google Drive, Dropbox or Proton Drive (detected automatically), or any folder
-  you choose. Moving between locations copies the encrypted vault; if a vault
-  already exists there you can switch to it or replace it (the old one is kept
-  as a backup). If another computer changes the file while you have it open,
-  NexaPass asks before overwriting.
+  you choose. Moving between locations copies the encrypted vault. If a folder
+  already has a vault, NexaPass opens it and never replaces it.
+- **Live updates between computers**: when several computers use the same vault
+  file, changes appear in the open app within a few seconds of the file syncing.
+  Changes made on two computers at once are merged; if both edited the same
+  entry, the older edit is kept as a separate "(other version)" entry.
 - Cryptographically secure password generator (`crypto.getRandomValues`) with
   length selector and strength meter
 - Auto-lock after 5 minutes of inactivity; manual lock
@@ -170,7 +172,7 @@ delete it after importing.
 ## Limitations / roadmap ideas
 
 - No recovery if the master password is forgotten (by design).
-- No cloud sync, browser autofill extension, or TOTP yet.
+- No built-in cloud service (use a synced folder), browser autofill extension, or TOTP yet.
 - No change-master-password screen yet.
 - App icons live in `build/` (`icon.icns` for macOS, `icon.ico` for Windows,
   `icon.png` for Linux); the in-app logo is `assets/logo.png`.
@@ -183,6 +185,7 @@ delete it after importing.
 main.js              Electron main process (window, menu, nexapass:// protocol)
 preload.js           Minimal bridge: version info, About menu, theme, vault file
 vault-storage.js     Main-process storage of the vault file in a chosen folder
+vault-merge.js       Merges changes made on two computers (tests in test/)
 index.html           App UI (incl. About dialog)
 theme.js             Applies the saved light/dark and color choice before first paint
 icons.js             Inline SVG icon set
