@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Check for Updates</title>
+<style>
+  :root { color-scheme: light dark; --bg: #F4F6F8; --ink: #121721; --muted: #55606E; --line: #CBD2DA; --button: #FFFFFF; --accent: #1D55C4; --error: #B42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #171B21; --ink: #F4F6F9; --muted: #A9B2BF; --line: #333C48; --button: #222932; --error: #F2A29B; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-app-region: drag;
+    display: grid; grid-template-columns: 56px 1fr; gap: 0 18px; padding: 42px 24px 20px;
+  }
+  img { width: 56px; height: 56px; }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  h1 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+  p { margin: 0; color: var(--muted); }
+  body.error p { color: var(--error); }
+  progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
+  .buttons { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+  button {
+    height: 30px; padding: 0 16px; border-radius: 7px; border: 1px solid var(--line); background: var(--button);
+    color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; -webkit-app-region: no-drag;
+  }
+  button.main { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+  <img src="assets/logo.png" alt="" />
+  <main>
+    <div role="status"><h1 id="title"></h1><p id="text"></p></div>
+    <progress id="progress" aria-label="Download progress" hidden></progress>
+    <div class="buttons">
+      <button id="close">Later</button>
+      <button id="act" class="main"></button>
+    </div>
+  </main>
+<script>
+  const api = window.updatesWindow, $ = (id) => document.getElementById(id);
+  function show(s) {
+    document.body.classList.toggle("error", s.status === "error");
+    $("title").textContent = s.title;
+    $("text").textContent = s.text === s.title ? "" : s.text;
+    const bar = $("progress");
+    bar.hidden = s.status !== "checking" && s.status !== "downloading";
+    if (s.status === "downloading") { bar.max = s.total || 1; bar.value = s.received || 0; } else bar.removeAttribute("value");
+    // Nothing left to do when it's up to date: the one button closes the window.
+    const done = s.status === "current" || s.status === "idle";
+    $("close").hidden = s.status !== "ready" && s.status !== "error";
+    $("close").textContent = s.status === "ready" ? "Later" : "Close";
+    $("act").textContent = done ? "OK" : s.button;
+    $("act").classList.toggle("main", s.action !== "cancel");
+    $("act").onclick = () => {
+      if (!done) api.act(s.action);
+      if (done || s.action === "cancel") api.close();
+    };
+  }
+  $("close").onclick = () => api.close();
+  addEventListener("keydown", (e) => { if (e.key === "Escape") api.close(); });
+  api.onState(show);
+  api.get().then(show);
+</script>
+</body>
+</html>

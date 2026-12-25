@@ -1957,6 +1957,24 @@ if (window.nexapass && window.nexapass.onShowAbout) {
   window.nexapass.onShowAbout(openAbout);
 }
 
+// Check for Updates (desktop app only); the main process does the work.
+const desktopUpdates = (window.nexapass && window.nexapass.updates) || null;
+if (desktopUpdates) {
+  const updateBtn = document.getElementById("about-update-btn");
+  const updateText = document.getElementById("about-update-text");
+  let updateAction = "run";
+  const showUpdate = (state) => {
+    updateAction = state.action;
+    updateBtn.textContent = state.button;
+    updateText.textContent = state.text;
+    updateText.classList.toggle("error", state.status === "error");
+  };
+  updateBtn.addEventListener("click", () => desktopUpdates.act(updateAction));
+  desktopUpdates.onState(showUpdate);
+  desktopUpdates.get().then(showUpdate);
+  document.getElementById("about-update").classList.remove("hidden");
+}
+
 // ---------------------------------------------------------------
 // Init
 // ---------------------------------------------------------------

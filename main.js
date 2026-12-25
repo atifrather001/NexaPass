@@ -11,6 +11,7 @@
  *  - Only a handful of known local files are served by the custom protocol
  *  - A minimal preload bridge exposes version info, the About menu and theme
  *  - External links open in the system browser, never inside the app
+ *  - The only network use is Check for Updates (GitHub), and only after a click
  */
 
 const {
@@ -27,6 +28,8 @@ const {
 } = require("electron");
 const os = require("node:os");
 const { registerVaultStorage } = require("./vault-storage");
+const { createUpdater } = require("./updates");
+const { installerName } = require("./installers");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -185,16 +188,81 @@ function createWindow() {
 }
 
 function showAbout() {
-  const win = BrowserWindow.getFocusedWindow() || mainWindow;
+  const win = mainWindow;
   if (win) {
     win.show();
     win.webContents.send("show-about");
   }
 }
 
+// --- Check for Updates: the work is in updates.js. The update window (from the
+// menu) and the About dialog both show its state. ---
+let updateWindow = null;
+const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_FILE); // set by the portable .exe
+const updater = createUpdater({
+  appName: "NexaPass",
+  version: app.getVersion(),
+  repoUrl: REPO_URL,
+  platform: process.platform,
+  portable: isPortable,
+  installerName: (version) =>
+    installerName(version, {
+      platform: process.platform,
+      // An Intel copy running on an Apple silicon Mac gets the Apple silicon build.
+      arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
+      portable: isPortable,
+    }),
+  downloadsDir: () => app.getPath("downloads"),
+  fetch: (url, init) => net.fetch(url, init),
+  openPath: (file) => shell.openPath(file),
+  reveal: (file) => shell.showItemInFolder(file),
+  onState: (state) => {
+    for (const win of [mainWindow, updateWindow]) {
+      if (win && !win.isDestroyed()) win.webContents.send("updates:state", state);
+    }
+  },
+});
+
+// From the menu: check right away and show the result in its own small window.
+function checkForUpdates() {
+  void updater.run();
+  if (updateWindow) {
+    updateWindow.show();
+    updateWindow.focus();
+    return;
+  }
+  updateWindow = new BrowserWindow({
+    width: 440,
+    height: 210,
+    useContentSize: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    title: "Check for Updates",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#171B21" : "#F4F6F8",
+    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "updatesPreload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  updateWindow.setMenu(null);
+  updateWindow.loadFile(path.join(__dirname, "updates.html"));
+  updateWindow.once("ready-to-show", () => updateWindow?.show());
+  updateWindow.on("closed", () => {
+    updateWindow = null;
+  });
+}
+
 function buildMenu() {
   const isMac = process.platform === "darwin";
   const aboutItem = { label: "About NexaPass", click: showAbout };
+  const updateItem = { label: "Check for Updates…", click: checkForUpdates };
   const helpLinks = [
     { label: "NexaPass on GitHub", click: () => shell.openExternal(REPO_URL) },
     {
@@ -210,6 +278,7 @@ function buildMenu() {
             label: app.name,
             submenu: [
               aboutItem,
+              updateItem,
               { type: "separator" },
               { role: "services" },
               { type: "separator" },
@@ -228,7 +297,7 @@ function buildMenu() {
     { role: "windowMenu" },
     {
       role: "help",
-      submenu: isMac ? helpLinks : [...helpLinks, { type: "separator" }, aboutItem],
+      submenu: isMac ? helpLinks : [...helpLinks, { type: "separator" }, updateItem, aboutItem],
     },
   ];
 
@@ -236,6 +305,13 @@ function buildMenu() {
 }
 
 function registerIpc() {
+  ipcMain.handle("updates:get", () => updater.state());
+  ipcMain.on("updates:act", (_event, action) => {
+    if (action === "run") void updater.run();
+    else if (action === "cancel") updater.cancel();
+    else if (action === "quit") app.quit();
+  });
+  ipcMain.on("updates:close", () => updateWindow?.close());
   ipcMain.on("set-theme", (_event, mode) => {
     if (mode === "light" || mode === "dark" || mode === "system") {
       nativeTheme.themeSource = mode;
@@ -260,7 +336,7 @@ app.whenReady().then(() => {
   createWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (!mainWindow) {
       createWindow();
     }
   });
