@@ -29,7 +29,7 @@ function readConfig() {
   try {
     const cfg = JSON.parse(fs.readFileSync(configPath(), "utf8"));
     if (cfg && cfg.mode === "folder" && typeof cfg.folder === "string") {
-      return { mode: "folder", folder: cfg.folder };
+      return { mode: "folder", folder: cfg.folder, hadVault: !!cfg.hadVault };
     }
   } catch (e) {
     // missing or unreadable: fall back to local storage
@@ -40,6 +40,17 @@ function readConfig() {
 function writeConfig(cfg) {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
   fs.writeFileSync(configPath(), JSON.stringify(cfg, null, 2));
+}
+
+/**
+ * Remember that this folder has held a vault. If the file later goes missing
+ * (still syncing, moved), we must not offer to create a blank one in its place.
+ */
+function rememberVault(folder) {
+  const cfg = readConfig();
+  if (cfg.mode === "folder" && cfg.folder === folder && !cfg.hadVault) {
+    writeConfig({ ...cfg, hadVault: true });
+  }
 }
 
 function vaultPath(folder) {
@@ -155,44 +166,80 @@ function icloudPlaceholder(folder) {
 async function readVaultFile(folder) {
   const file = vaultPath(folder);
   let raw;
+  let stat;
   try {
+    // Stat first: if the file changes while we read it, the old timestamp makes
+    // the next check notice.
+    stat = await fsp.stat(file);
     raw = await fsp.readFile(file, "utf8");
   } catch (err) {
     if (err.code === "ENOENT") {
       if (icloudPlaceholder(folder)) {
         return { error: "iCloud is still downloading your vault. Try again in a moment." };
       }
-      if (!isDir(folder)) {
+      // A detected cloud folder may not have its NexaPass subfolder yet: that is
+      // fine, writing creates it.
+      if (!isDir(folder) && !isDir(path.dirname(folder))) {
         return { error: `The vault folder is not available: ${folder}` };
+      }
+      const cfg = readConfig();
+      if (cfg.folder === folder && cfg.hadVault) {
+        return {
+          error:
+            `${VAULT_FILE} is missing from ${folder}. It may still be syncing. ` +
+            "If you moved it, use Change to choose its new folder.",
+        };
       }
       return { data: null };
     }
     return { error: `Could not read the vault file: ${err.message}` };
   }
-  const stat = await fsp.stat(file);
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.format !== FILE_FORMAT || typeof parsed.data !== "string") {
       return { error: "That file is not a NexaPass vault." };
     }
+    rememberVault(folder);
     return { data: parsed.data, mtimeMs: stat.mtimeMs };
   } catch (e) {
     return { error: "The vault file is damaged or incomplete (it may still be syncing)." };
   }
 }
 
+/** Sync clients and virus scanners briefly lock files on Windows: retry. */
+async function renameWithRetry(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fsp.rename(from, to);
+    } catch (err) {
+      if (attempt >= 5 || !["EPERM", "EBUSY", "EACCES"].includes(err.code)) {
+        await fsp.rm(from, { force: true }).catch(() => {});
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+  }
+}
+
+/**
+ * Write the vault file. Unless `force` is set this refuses to replace a file
+ * that differs from the one the caller last read (`expectedMtime`), or any
+ * existing file when the caller has not read one (`expectedMtime` is null).
+ */
 async function writeVaultFile(folder, data, expectedMtime, force) {
   const file = vaultPath(folder);
   await fsp.mkdir(folder, { recursive: true });
 
-  if (!force && expectedMtime != null) {
+  if (!force) {
+    if (icloudPlaceholder(folder)) return { conflict: true };
     try {
       const stat = await fsp.stat(file);
-      if (Math.abs(stat.mtimeMs - expectedMtime) > 1) {
+      if (expectedMtime == null || Math.abs(stat.mtimeMs - expectedMtime) > 1) {
         return { conflict: true };
       }
-    } catch (e) {
-      // file vanished: just write it again
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+      // no file there (new vault, or it vanished): write it
     }
   }
 
@@ -204,7 +251,8 @@ async function writeVaultFile(folder, data, expectedMtime, force) {
   // Write to a temp file then rename, so a sync client never sees half a vault.
   const tmp = path.join(folder, `.${VAULT_FILE}.${process.pid}.tmp`);
   await fsp.writeFile(tmp, payload, "utf8");
-  await fsp.rename(tmp, file);
+  await renameWithRetry(tmp, file);
+  rememberVault(folder);
   const stat = await fsp.stat(file);
   return { ok: true, mtimeMs: stat.mtimeMs };
 }
@@ -233,7 +281,10 @@ function registerVaultStorage() {
       properties: ["openDirectory", "createDirectory", "promptToCreate"],
     });
     if (result.canceled || !result.filePaths[0]) return null;
-    const folder = result.filePaths[0];
+    let folder = result.filePaths[0];
+    // Picked the cloud folder itself while the vault sits in its NexaPass folder.
+    const nested = path.join(folder, "NexaPass");
+    if (!fs.existsSync(vaultPath(folder)) && fs.existsSync(vaultPath(nested))) folder = nested;
     return { folder, provider: providerFor(folder), hasVault: fs.existsSync(vaultPath(folder)) };
   });
 
@@ -241,6 +292,16 @@ function registerVaultStorage() {
     const folder = target && target.folder ? target.folder : readConfig().folder;
     if (!folder || !path.isAbsolute(folder)) return { error: "No vault folder is set." };
     return readVaultFile(folder);
+  });
+
+  ipcMain.handle("vault:stat", async () => {
+    const { folder } = readConfig();
+    if (!folder) return { mtimeMs: null };
+    try {
+      return { mtimeMs: (await fsp.stat(vaultPath(folder))).mtimeMs };
+    } catch (err) {
+      return { mtimeMs: null };
+    }
   });
 
   ipcMain.handle("vault:write", async (_event, args) => {
@@ -271,7 +332,11 @@ function registerVaultStorage() {
         return { error: "Invalid folder." };
       }
       fs.mkdirSync(loc.folder, { recursive: true });
-      writeConfig({ mode: "folder", folder: loc.folder });
+      writeConfig({
+        mode: "folder",
+        folder: loc.folder,
+        hadVault: fs.existsSync(vaultPath(loc.folder)),
+      });
     } else {
       writeConfig({ mode: "local" });
     }

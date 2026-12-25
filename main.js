@@ -42,6 +42,7 @@ const MIME_TYPES = {
   "index.html": "text/html; charset=utf-8",
   "style.css": "text/css; charset=utf-8",
   "app.js": "text/javascript; charset=utf-8",
+  "vault-merge.js": "text/javascript; charset=utf-8",
   "theme.js": "text/javascript; charset=utf-8",
   "icons.js": "text/javascript; charset=utf-8",
   "assets/logo.png": "image/png",

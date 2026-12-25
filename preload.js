@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("nexapass", {
     chooseFolder: () => ipcRenderer.invoke("vault:choose-folder"),
     read: (folder) => ipcRenderer.invoke("vault:read", folder ? { folder } : null),
     write: (args) => ipcRenderer.invoke("vault:write", args),
+    stat: () => ipcRenderer.invoke("vault:stat"),
     backup: (folder) => ipcRenderer.invoke("vault:backup", folder),
     setLocation: (loc) => ipcRenderer.invoke("vault:set-location", loc),
     reveal: () => ipcRenderer.invoke("vault:reveal"),
