@@ -41,6 +41,8 @@
       "preload.js",
       "vault-storage.js",
       "vault-merge.js",
+      "updates.js",
+      "installers.js",
       "index.html",
       "app.js",
       "theme.js",

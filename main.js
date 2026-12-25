@@ -11,6 +11,7 @@
  *  - Only a handful of known local files are served by the custom protocol
  *  - A minimal preload bridge exposes version info, the About menu and theme
  *  - External links open in the system browser, never inside the app
+ *  - The only network use is Check for Updates (GitHub), and only after a click
  */
 
 const {
@@ -27,6 +28,8 @@ const {
 } = require("electron");
 const os = require("node:os");
 const { registerVaultStorage } = require("./vault-storage");
+const { createUpdater } = require("./updates");
+const { installerName } = require("./installers");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
@@ -192,9 +195,47 @@ function showAbout() {
   }
 }
 
+// --- Check for Updates: the work is in updates.js; the About dialog shows its state ---
+const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_FILE); // set by the portable .exe
+const updater = createUpdater({
+  appName: "NexaPass",
+  version: app.getVersion(),
+  repoUrl: REPO_URL,
+  platform: process.platform,
+  portable: isPortable,
+  installerName: (version) =>
+    installerName(version, {
+      platform: process.platform,
+      // An Intel copy running on an Apple silicon Mac gets the Apple silicon build.
+      arch: app.runningUnderARM64Translation ? "arm64" : process.arch,
+      portable: isPortable,
+    }),
+  downloadsDir: () => app.getPath("downloads"),
+  fetch: (url, init) => net.fetch(url, init),
+  openPath: (file) => shell.openPath(file),
+  reveal: (file) => shell.showItemInFolder(file),
+  onState: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("updates:state", state);
+    }
+  },
+});
+
+// From the menu: show the About dialog, where the progress is, and start.
+function checkForUpdates() {
+  if (!mainWindow) createWindow();
+  if (mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once("did-finish-load", showAbout);
+  } else {
+    showAbout();
+  }
+  if (updater.state().status !== "ready") void updater.run();
+}
+
 function buildMenu() {
   const isMac = process.platform === "darwin";
   const aboutItem = { label: "About NexaPass", click: showAbout };
+  const updateItem = { label: "Check for Updates…", click: checkForUpdates };
   const helpLinks = [
     { label: "NexaPass on GitHub", click: () => shell.openExternal(REPO_URL) },
     {
@@ -210,6 +251,7 @@ function buildMenu() {
             label: app.name,
             submenu: [
               aboutItem,
+              updateItem,
               { type: "separator" },
               { role: "services" },
               { type: "separator" },
@@ -228,7 +270,7 @@ function buildMenu() {
     { role: "windowMenu" },
     {
       role: "help",
-      submenu: isMac ? helpLinks : [...helpLinks, { type: "separator" }, aboutItem],
+      submenu: isMac ? helpLinks : [...helpLinks, { type: "separator" }, updateItem, aboutItem],
     },
   ];
 
@@ -236,6 +278,12 @@ function buildMenu() {
 }
 
 function registerIpc() {
+  ipcMain.handle("updates:get", () => updater.state());
+  ipcMain.on("updates:act", (_event, action) => {
+    if (action === "run") void updater.run();
+    else if (action === "cancel") updater.cancel();
+    else if (action === "quit") app.quit();
+  });
   ipcMain.on("set-theme", (_event, mode) => {
     if (mode === "light" || mode === "dark" || mode === "system") {
       nativeTheme.themeSource = mode;

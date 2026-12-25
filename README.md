@@ -23,6 +23,15 @@ Prebuilt installers for Windows and macOS are attached to
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
 
+## Updating
+
+Click **Check for Updates** in **About** or in the app menu (*NexaPass* on macOS,
+*Help* on Windows). If there's a newer release, NexaPass downloads the right
+installer for your computer into Downloads, checks it against the checksum
+GitHub publishes, and opens it. Quit NexaPass and finish the install as usual.
+Versions up to 1.4.0 don't have the button, so download the next version once by
+hand.
+
 ## Features
 
 - Master-password vault (first run creates the vault; later runs unlock it)
@@ -167,7 +176,8 @@ delete it after importing.
   `sandbox: true`, a strict Content-Security-Policy, a private
   `nexapass://` protocol serving only the three app files, and external links
   opened in the system browser.
-- No network requests are made by the app.
+- The app makes no network requests unless you click **Check for Updates**, which
+  contacts GitHub. Nothing from your vault is sent.
 
 ## Limitations / roadmap ideas
 
@@ -183,7 +193,9 @@ delete it after importing.
 
 ```
 main.js              Electron main process (window, menu, nexapass:// protocol)
-preload.js           Minimal bridge: version info, About menu, theme, vault file
+preload.js           Minimal bridge: version info, About menu, updates, theme, vault file
+updates.js           Check for Updates: finds, downloads and verifies the installer
+installers.js        Installer file names in a release (match package.json)
 vault-storage.js     Main-process storage of the vault file in a chosen folder
 vault-merge.js       Merges changes made on two computers (tests in test/)
 index.html           App UI (incl. About dialog)

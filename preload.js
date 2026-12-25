@@ -5,6 +5,7 @@
  *  - app/runtime version info for the About dialog
  *  - a listener for the native "About NexaPass" menu item
  *  - a way to tell the native window which theme the user picked
+ *  - Check for Updates: its state, and the button's action
  *  - vault file storage in a user-chosen (e.g. cloud-synced) folder
  */
 const { contextBridge, ipcRenderer } = require("electron");
@@ -27,6 +28,13 @@ contextBridge.exposeInMainWorld("nexapass", {
   onShowAbout(callback) {
     ipcRenderer.on("show-about", () => callback());
   },
+  updates: Object.freeze({
+    get: () => ipcRenderer.invoke("updates:get"),
+    act: (action) => ipcRenderer.send("updates:act", action),
+    onState(callback) {
+      ipcRenderer.on("updates:state", (_event, state) => callback(state));
+    },
+  }),
   vault: Object.freeze({
     getLocation: () => ipcRenderer.invoke("vault:get-location"),
     detectFolders: () => ipcRenderer.invoke("vault:detect-folders"),
