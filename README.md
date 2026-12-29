@@ -16,10 +16,10 @@ Prebuilt installers for Windows and macOS are attached to
 
 | Platform | File |
 |----------|------|
-| Windows (installer) | `NexaPass-1.5.0-win-x64-setup.exe` |
-| Windows (portable) | `NexaPass-1.5.0-win-x64-portable.exe` |
-| macOS (Apple Silicon) | `NexaPass-1.5.0-mac-arm64.dmg` |
-| macOS (Intel) | `NexaPass-1.5.0-mac-x64.dmg` |
+| Windows (installer) | `NexaPass-1.5.1-win-x64-setup.exe` |
+| Windows (portable) | `NexaPass-1.5.1-win-x64-portable.exe` |
+| macOS (Apple Silicon) | `NexaPass-1.5.1-mac-arm64.dmg` |
+| macOS (Intel) | `NexaPass-1.5.1-mac-x64.dmg` |
 
 Builds are unsigned, so you may need to allow them past SmartScreen (Windows)
 or Gatekeeper (macOS) — see [Code signing](#code-signing).
