@@ -4,9 +4,10 @@
 
 ![NexaPass](docs/screens/app.png)
 
-A free, open source, offline password manager in the spirit of KeePass, for
-**Windows**, **macOS**, and the **browser**. Your vault is encrypted with
-AES-256-GCM and stored only on your own machine.
+NexaPass is a free, open source, offline password manager for **Mac**, **Windows**
+and the **browser**, in the spirit of KeePass. Your passwords stay in one vault
+encrypted with AES-256-GCM on your own computer, or in a synced folder you
+choose. There is no account and no NexaPass server.
 
 ## Download installers
 
