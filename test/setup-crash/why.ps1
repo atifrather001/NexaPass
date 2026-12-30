@@ -35,3 +35,4 @@ foreach ($d in $pick) {
   "##### $($d.Name)"
   & $cdb -z $d.FullName -y $sym -c '.ecxr; r; u @eip L3; ub @eip L6; kb 12; !address @esi; !address @edi; !heap -x @esi; lmvm System; du /c 60 @esi-0x200 L100; q' 2>&1 | Select-Object -Skip 12 | Select-Object -First 160
 }
+exit 0

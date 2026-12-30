@@ -11,7 +11,7 @@ function Run($name, $options) {
 }
 $dirs = @{ me = "$env:LOCALAPPDATA\Programs\NexaPass"; all = "$env:ProgramFiles\NexaPass" }
 function Check($where, $version) {
-  $e = Entries
+  $e = @(Entries)
   if ($e.Count -ne 1) { throw "there are $($e.Count) entries in Installed apps" }
   if ($e[0].DisplayVersion -ne $version) { throw "it is $($e[0].DisplayVersion)" }
   $exe = "$($dirs[$where])\NexaPass.exe"
@@ -27,11 +27,11 @@ function Open-App($exe) {
 function Close-App { Get-Process NexaPass* -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 2 }
 function Uninstall($where) {
   $dir = $dirs[$where]; Start-Process "$dir\Uninstall NexaPass.exe" "/S _?=$dir" -Wait
-  if ((Entries).Count) { throw 'still in Installed apps' }
+  if (@(Entries).Count) { throw 'still in Installed apps' }
   if (Test-Path "$dir\NexaPass.exe") { throw 'the app is still there' }
   Remove-Item $dir -Recurse -Force -ErrorAction Ignore; '  uninstalled'
 }
-if ((Entries).Count) { throw 'NexaPass is already here' }
+if (@(Entries).Count) { throw 'NexaPass is already here' }
 
 '1. Silent install for me'
 Run fixed '/S /currentuser'; Check me 1.5.2; Open-App "$($dirs.me)\NexaPass.exe"; Close-App; Uninstall me
