@@ -34,23 +34,18 @@ jobs:
           grep -n -A12 SHGetKnownFolderPath node_modules/app-builder-lib/templates/nsis/multiUser.nsh
       - run: npx electron-builder --win --publish never --config.extraMetadata.version=1.5.2
         shell: bash
-      - run: mkdir out; cp release/*-setup.exe out/${{ matrix.name }}.exe; ls -l release out
+      - run: mkdir out; cp release/*-setup.exe out/${{ matrix.name }}.exe; [ ${{ matrix.name }} != fixed ] || cp release/*-portable.exe out/portable.exe; ls -l release out
         shell: bash
       - uses: actions/upload-artifact@v7
         with: { name: "setup-${{ matrix.name }}", path: out }
-  trials:
+  # The crash comparison ran at the commit before this one (run 52851073927).
+  works:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022, windows-11-arm]
-        n: [1, 2, 3, 4, 5]
-        include:
-          - { os: windows-latest, n: 6 }
-          - { os: windows-latest, n: 7 }
-          - { os: windows-latest, n: 8 }
-          - { os: windows-latest, n: 9 }
-          - { os: windows-latest, n: 10 }
+        script: [test/setup-crash/works.ps1]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps: &get
@@ -64,13 +59,3 @@ jobs:
           if ((Get-FileHash C:\t\published.exe).Hash -ne 'FDB8AA09A2D208735190472995FB7707AC49A3E5D449399C010449D7F9F8ADBE') { exit 1 }
       - shell: powershell
         run: ${{ matrix.script || 'test/setup-crash/trials.ps1' }}
-  why:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2]
-        script: [test/setup-crash/why.ps1]
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps: *get
