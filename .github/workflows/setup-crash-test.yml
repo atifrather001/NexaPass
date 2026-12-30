@@ -1,0 +1,74 @@
+# Test branch only: compares the published Windows setup with fixed ones on GitHub's PCs.
+name: Setup crash test
+on:
+  push:
+    branches: [claude/setup-crash-test]
+permissions:
+  contents: read
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: false
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { name: fixed, ref: claude/fix-windows-setup-crash }
+          - { name: oneline, ref: main }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Change only the faulty line in electron-builder 25.1.8
+        if: matrix.name == 'oneline'
+        shell: bash
+        run: |
+          node -e "
+            const f = 'node_modules/app-builder-lib/templates/nsis/multiUser.nsh', fs = require('fs');
+            const old = fs.readFileSync(f, 'utf8'), bad = \"System::Call '*\$2(&w\${NSIS_MAX_STRLEN} .s)'\";
+            if (!old.includes(bad)) throw new Error('line not found');
+            fs.writeFileSync(f, old.replace(bad, \"System::Call 'KERNEL32::lstrcpynW(w .s, p r2, i \${NSIS_MAX_STRLEN})p'\"));"
+          grep -n -A12 SHGetKnownFolderPath node_modules/app-builder-lib/templates/nsis/multiUser.nsh
+      - run: npx electron-builder --win --publish never -c.extraMetadata.version=1.5.2
+      - run: mkdir out; cp release/*-setup.exe out/${{ matrix.name }}.exe; ls -l release out
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with: { name: "setup-${{ matrix.name }}", path: out }
+  trials:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022, windows-11-arm]
+        n: [1, 2, 3, 4, 5]
+        include:
+          - { os: windows-latest, n: 6 }
+          - { os: windows-latest, n: 7 }
+          - { os: windows-latest, n: 8 }
+          - { os: windows-latest, n: 9 }
+          - { os: windows-latest, n: 10 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: &get
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { path: 'C:\t', merge-multiple: true }
+      - shell: pwsh
+        run: |
+          curl.exe -sSL -o C:\t\published.exe https://github.com/atifrather001/NexaPass/releases/download/v1.5.1/NexaPass-1.5.1-win-x64-setup.exe
+          Get-FileHash C:\t\*.exe | Format-List Path, Hash
+          if ((Get-FileHash C:\t\published.exe).Hash -ne 'FDB8AA09A2D208735190472995FB7707AC49A3E5D449399C010449D7F9F8ADBE') { exit 1 }
+      - shell: powershell
+        run: ${{ matrix.script || 'test/setup-crash/trials.ps1' }}
+  why:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+        script: [test/setup-crash/why.ps1]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps: *get
