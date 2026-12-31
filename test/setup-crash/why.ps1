@@ -2,12 +2,13 @@
 # always crashes instead of now and then. Then a debugger says where it crashed.
 param([int]$Rounds = 5)
 $ErrorActionPreference = 'Stop'
+$names = 'published', 'oneline', 'fixed' | Where-Object { Test-Path "C:\t\$_.exe" }
 $dumps = 'C:\dumps'; New-Item -ItemType Directory $dumps -Force | Out-Null
 $ld = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
 New-Item $ld -Force | Out-Null
 Set-ItemProperty $ld DumpFolder $dumps; Set-ItemProperty $ld DumpType 2 -Type DWord; Set-ItemProperty $ld DumpCount 100 -Type DWord
 function Try-All($label, $rounds) {
-  foreach ($r in 1..$rounds) { foreach ($n in 'published', 'oneline', 'fixed') {
+  foreach ($r in 1..$rounds) { foreach ($n in $names) {
     $p = Start-Process "C:\t\$n.exe" -PassThru; $null = $p.Handle; $was = 'nothing in 40 s'
     for ($i = 0; $i -lt 400; $i++) {
       if ($p.HasExited) { $was = '0x{0:X8}' -f $p.ExitCode; break }
@@ -20,7 +21,7 @@ function Try-All($label, $rounds) {
 }
 Try-All 'open with dumps' 6
 Get-ChildItem $dumps | ForEach-Object { Move-Item $_.FullName ($_.FullName -replace '\\([^\\]+)$', '\plain-$1') }
-foreach ($n in 'published', 'oneline', 'fixed') {
+foreach ($n in $names) {
   $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$n.exe"
   New-Item $k -Force | Out-Null
   Set-ItemProperty $k GlobalFlag 0x02000000 -Type DWord; Set-ItemProperty $k PageHeapFlags 3 -Type DWord
