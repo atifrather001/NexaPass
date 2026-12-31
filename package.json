@@ -1,7 +1,7 @@
 {
   "name": "nexapass",
   "productName": "NexaPass",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "A cross-platform, offline password manager (KeePass-style) for Windows, macOS and the browser. AES-256-GCM encrypted vault stored locally.",
   "main": "main.js",
   "author": {
